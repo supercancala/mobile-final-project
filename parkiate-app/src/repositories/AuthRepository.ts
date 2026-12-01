@@ -25,6 +25,19 @@ interface AuthApiResponse {
   error?: string;
 }
 
+type AuthSessionListener = (authenticated: boolean) => void;
+const authListeners = new Set<AuthSessionListener>();
+
+function notifyAuthListeners(authenticated: boolean): void {
+  for (const listener of authListeners) {
+    try {
+      listener(authenticated);
+    } catch {
+      // Isolate subscriber errors
+    }
+  }
+}
+
 function decodeBase64UrlToUtf8(input: string): string | null {
   try {
     const base64 = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -129,6 +142,7 @@ export const AuthRepository = {
       await SecurityService.ensureEncryptionKey();
       await SecurityService.saveJwt(data.token);
       await SecurityService.saveUserProfile(data.user);
+      notifyAuthListeners(true);
 
       return { ok: true, user: data.user };
     } catch {
@@ -171,6 +185,7 @@ export const AuthRepository = {
       await SecurityService.ensureEncryptionKey();
       await SecurityService.saveJwt(data.token);
       await SecurityService.saveUserProfile(data.user);
+      notifyAuthListeners(true);
 
       return { ok: true, user: data.user };
     } catch {
@@ -188,7 +203,16 @@ export const AuthRepository = {
       await DatabaseService.clearUserSessionData();
     } catch {
       // Ensure logout never throws unhandled exceptions
+    } finally {
+      notifyAuthListeners(false);
     }
+  },
+
+  subscribeAuthSession(listener: AuthSessionListener): () => void {
+    authListeners.add(listener);
+    return () => {
+      authListeners.delete(listener);
+    };
   },
 
   async hasValidOfflineSession(): Promise<boolean> {

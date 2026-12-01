@@ -2,6 +2,7 @@ import * as Crypto from 'expo-crypto';
 import {
   Coordinates,
   CreateReservationInput,
+  EncryptedAuditSnapshot,
   ParkingVenue,
   Reservation,
   SyncQueueItem,
@@ -9,7 +10,31 @@ import {
 import { DatabaseService } from '../services/DatabaseService';
 import { LocationService } from '../services/LocationService';
 import { SecurityService } from '../services/SecurityService';
-import { SyncService } from '../services/SyncService';
+import { FlushSyncResult, SyncService } from '../services/SyncService';
+
+type DataChangeListener = () => void;
+const dataListeners = new Set<DataChangeListener>();
+let syncBridgeRegistered = false;
+
+function notifyDataChanged(): void {
+  for (const listener of dataListeners) {
+    try {
+      listener();
+    } catch {
+      // Isolate listener errors
+    }
+  }
+}
+
+function ensureSyncBridge(): void {
+  if (syncBridgeRegistered) return;
+  syncBridgeRegistered = true;
+  SyncService.subscribeSyncCompleted((result) => {
+    if (result.syncedCount > 0) {
+      notifyDataChanged();
+    }
+  });
+}
 
 export interface VenuesResult {
   venues: ParkingVenue[];
@@ -153,6 +178,7 @@ export const ParkingRepository = {
 
     // Attempt immediate background sync; never throws if offline
     await SyncService.flushSyncQueue().catch(() => {});
+    notifyDataChanged();
 
     try {
       const refreshed = await DatabaseService.getRawReservationById(localId);
@@ -199,6 +225,7 @@ export const ParkingRepository = {
       );
 
       await SyncService.flushSyncQueue().catch(() => {});
+      notifyDataChanged();
 
       const updated = await DatabaseService.getRawReservationById(id);
       return updated ? await decryptReservation(updated) : null;
@@ -245,5 +272,50 @@ export const ParkingRepository = {
     } catch {
       return { reservations: [], pendingSyncCount: 0 };
     }
+  },
+
+  async getVenueById(
+    venueId: string,
+    signal?: AbortSignal
+  ): Promise<{ venue: ParkingVenue | null; isOfflineFallback: boolean }> {
+    const { venues, isOfflineFallback } = await this.getVenues(undefined, signal);
+    const match = venues.find((v) => v.id === venueId) ?? null;
+    return { venue: match, isOfflineFallback };
+  },
+
+  async getReservationById(id: string): Promise<Reservation | null> {
+    try {
+      const raw = await DatabaseService.getRawReservationById(id);
+      if (!raw) return null;
+      return await decryptReservation(raw);
+    } catch {
+      return null;
+    }
+  },
+
+  async getPendingSyncCount(): Promise<number> {
+    try {
+      return await DatabaseService.getPendingSyncCount();
+    } catch {
+      return 0;
+    }
+  },
+
+  async triggerManualSync(): Promise<FlushSyncResult> {
+    const result = await SyncService.flushSyncQueue();
+    notifyDataChanged();
+    return result;
+  },
+
+  async getEncryptedAuditSnapshot(): Promise<EncryptedAuditSnapshot> {
+    return SecurityService.getRawEncryptedSnapshot();
+  },
+
+  subscribeDataChanged(listener: DataChangeListener): () => void {
+    ensureSyncBridge();
+    dataListeners.add(listener);
+    return () => {
+      dataListeners.delete(listener);
+    };
   },
 };

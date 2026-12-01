@@ -24,6 +24,7 @@ export interface ConnectivityStatus {
 }
 
 type ConnectivityListener = (status: ConnectivityStatus) => void;
+type SyncListener = (result: FlushSyncResult) => void;
 
 interface ApiZoneDto {
   id: string;
@@ -77,6 +78,7 @@ export interface FlushSyncResult {
 let forceOfflineState = false;
 let netInfoConnected = true;
 const listeners = new Set<ConnectivityListener>();
+const syncListeners = new Set<SyncListener>();
 let activeFlushPromise: Promise<FlushSyncResult> | null = null;
 let netInfoInitialized = false;
 
@@ -433,7 +435,15 @@ export const SyncService = {
         }
 
         const remainingCount = await DatabaseService.getPendingSyncCount().catch(() => 0);
-        return { syncedCount, remainingCount, skippedOffline: false };
+        const result: FlushSyncResult = { syncedCount, remainingCount, skippedOffline: false };
+        for (const sl of syncListeners) {
+          try {
+            sl(result);
+          } catch {
+            // Isolate listener errors
+          }
+        }
+        return result;
       } catch {
         const remainingCount = await DatabaseService.getPendingSyncCount().catch(() => 0);
         return { syncedCount: 0, remainingCount, skippedOffline: false };
@@ -443,5 +453,12 @@ export const SyncService = {
     })();
 
     return activeFlushPromise;
+  },
+
+  subscribeSyncCompleted(listener: SyncListener): () => void {
+    syncListeners.add(listener);
+    return () => {
+      syncListeners.delete(listener);
+    };
   },
 };
