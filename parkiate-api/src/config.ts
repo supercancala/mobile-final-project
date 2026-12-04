@@ -1,4 +1,15 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
+
+// Load .env from the API folder or the repo root (Node 22 built-in, no dependency).
+// Values already set in the real environment win over the file.
+for (const file of [path.resolve(process.cwd(), '.env'), path.resolve(process.cwd(), '..', '.env')]) {
+  try {
+    process.loadEnvFile(file);
+  } catch {
+    // file missing: try the next location
+  }
+}
 
 const envSecret = process.env.JWT_SECRET?.trim();
 

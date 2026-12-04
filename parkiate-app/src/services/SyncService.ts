@@ -1,4 +1,5 @@
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
+import { NativeModules } from 'react-native';
 import {
   ParkingVenue,
   ParkingZone,
@@ -10,12 +11,31 @@ import { DatabaseService } from './DatabaseService';
 import { SecurityService } from './SecurityService';
 
 const DEFAULT_API_URL = 'http://localhost:3000';
+const API_PORT = 3000;
 const REQUEST_TIMEOUT_MS = 5000;
+
+/**
+ * In dev, the app is loaded from Metro running on the dev machine, so the
+ * bundle URL's host IS the dev machine's current LAN IP. Reuse it for the API
+ * so nothing needs reconfiguring when the WiFi network changes.
+ */
+function getDevServerHost(): string | null {
+  try {
+    const scriptURL: string | undefined = NativeModules.SourceCode?.scriptURL;
+    const match = scriptURL?.match(/^https?:\/\/([^:/]+)/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
 
 export function getApiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  const base = configured && configured.length > 0 ? configured : DEFAULT_API_URL;
-  return base.replace(/\/+$/, '');
+  if (configured && configured.length > 0) {
+    return configured.replace(/\/+$/, '');
+  }
+  const host = getDevServerHost();
+  return host ? `http://${host}:${API_PORT}` : DEFAULT_API_URL;
 }
 
 export interface ConnectivityStatus {
