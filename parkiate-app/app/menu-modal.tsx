@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button } from '../src/components/Button';
 import { GlassCard } from '../src/components/GlassCard';
 import { Screen } from '../src/components/Screen';
 import { ScreenHeader } from '../src/components/ScreenHeader';
-import { SegmentedControl } from '../src/components/SegmentedControl';
 import { es } from '../src/i18n/es';
 import { EncryptedAuditSnapshot } from '../src/models';
-import { radius, Theme, ThemeMode, useTheme, useThemedStyles } from '../src/theme';
+import { radius, Theme, useTheme, useThemedStyles } from '../src/theme';
 import { useAuthViewModel } from '../src/viewmodels/useAuthViewModel';
 import { useReservationsViewModel } from '../src/viewmodels/useReservationsViewModel';
-
-const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
-  { id: 'light', label: es.theme.light },
-  { id: 'dark', label: es.theme.dark },
-];
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -143,7 +137,7 @@ const createStyles = (theme: Theme) =>
 export default function MenuModalScreen() {
   const router = useRouter();
   const styles = useThemedStyles(createStyles);
-  const { mode, setMode, colors } = useTheme();
+  const { colors } = useTheme();
   const { authState, logout, isSubmitting } = useAuthViewModel();
   const {
     allReservations,
@@ -207,7 +201,7 @@ export default function MenuModalScreen() {
   const yesNo = (value: boolean) => (value ? es.menu.yes : es.menu.no);
 
   return (
-    <Screen>
+    <Screen topInset={Platform.OS === 'android'}>
       <ScreenHeader onBack={handleClose} backIcon="close" title={es.menu.title} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GlassCard>
@@ -221,11 +215,6 @@ export default function MenuModalScreen() {
               <Text style={styles.profileEmail}>{user?.email ?? es.menu.unknown}</Text>
             </View>
           </View>
-        </GlassCard>
-
-        <GlassCard>
-          <Text style={styles.cardTitle}>{es.theme.appearance}</Text>
-          <SegmentedControl options={THEME_OPTIONS} value={mode} onChange={setMode} />
         </GlassCard>
 
         <GlassCard>

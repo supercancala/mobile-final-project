@@ -1,11 +1,12 @@
 import { ReactNode, useMemo } from 'react';
 import { StyleProp, StyleSheet, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useChrome } from './ChromeContext';
 import { ScreenBackground } from './ScreenBackground';
 
 interface ScreenProps {
   children: ReactNode;
-  /** Pad for the status bar / notch. Off for screens under the connectivity banner. */
+  /** Pad for the status bar / notch. Off for screens that draw edge-to-edge (e.g. the map). */
   topInset?: boolean;
   /** Pad for the home indicator. Off for tab screens (the tab bar handles it). */
   bottomInset?: boolean;
@@ -40,6 +41,7 @@ export function Screen({
   style,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const { bottomConsumed } = useChrome();
   const { width, height } = useWindowDimensions();
   const isWide = constrain && width > MAX_CONTENT_WIDTH && width > height * 0.9;
 
@@ -48,12 +50,12 @@ export function Screen({
       StyleSheet.create({
         padding: {
           paddingTop: topInset ? insets.top : 0,
-          paddingBottom: bottomInset ? insets.bottom : 0,
+          paddingBottom: bottomInset && !bottomConsumed ? insets.bottom : 0,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
       }),
-    [topInset, bottomInset, insets.top, insets.bottom, insets.left, insets.right]
+    [topInset, bottomInset, bottomConsumed, insets.top, insets.bottom, insets.left, insets.right]
   );
 
   return (

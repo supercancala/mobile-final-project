@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { radius, Theme, useThemedStyles, useTheme } from '../theme';
+import { radius, Theme, useThemedStyles } from '../theme';
 
 interface GlassCardProps {
   children?: ReactNode;
@@ -18,12 +18,12 @@ interface GlassCardProps {
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
     shadow: {
-      backgroundColor: theme.isDark ? 'transparent' : theme.colors.paper,
+      backgroundColor: theme.colors.paper,
       shadowColor: theme.colors.shadow,
-      shadowOpacity: theme.isDark ? 0.5 : 0.12,
+      shadowOpacity: 0.12,
       shadowRadius: 18,
       shadowOffset: { width: 0, height: 8 },
-      elevation: theme.isDark ? 0 : 3,
+      elevation: 3,
     },
     clip: {
       overflow: 'hidden',
@@ -61,7 +61,6 @@ export function GlassCard({
   borderRadius = radius.lg,
   highlighted = false,
 }: GlassCardProps) {
-  const { mode } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
@@ -76,7 +75,7 @@ export function GlassCard({
         {Platform.OS === 'ios' && (
           <BlurView
             intensity={intensity}
-            tint={mode === 'dark' ? 'dark' : 'light'}
+            tint="light"
             style={StyleSheet.absoluteFill}
           />
         )}

@@ -10,6 +10,7 @@ import { PressableScale } from '../../src/components/PressableScale';
 import { Screen } from '../../src/components/Screen';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { SegmentedControl } from '../../src/components/SegmentedControl';
+import { useTabBarPadding } from '../../src/components/FloatingTabBar';
 import { VenueCardSkeleton } from '../../src/components/VenueCardSkeleton';
 import { es, formatCordobas, formatDateTime, translateMessage } from '../../src/i18n/es';
 import { Reservation } from '../../src/models';
@@ -115,6 +116,7 @@ const createStyles = (theme: Theme) =>
 export default function ReservationsScreen() {
   const router = useRouter();
   const styles = useThemedStyles(createStyles);
+  const tabPadding = useTabBarPadding();
   const { colors } = useTheme();
   const {
     state,
@@ -223,7 +225,7 @@ export default function ReservationsScreen() {
   const hasError = state.status === 'ERROR' && reservations.length === 0;
 
   return (
-    <Screen>
+    <Screen topInset>
       <ScreenHeader
         onMenu={handleOpenMenu}
         title={es.reservations.title}
@@ -247,7 +249,7 @@ export default function ReservationsScreen() {
           data={reservations}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, tabPadding]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl

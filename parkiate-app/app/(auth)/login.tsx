@@ -16,7 +16,6 @@ import { ParkiateLogo } from '../../src/components/ParkiateLogo';
 import { Screen } from '../../src/components/Screen';
 import { SegmentedControl } from '../../src/components/SegmentedControl';
 import { TermsModal } from '../../src/components/TermsModal';
-import { ThemeToggle } from '../../src/components/ThemeToggle';
 import { es, translateMessage } from '../../src/i18n/es';
 import { MIN_TOUCH_TARGET, Theme, useTheme, useThemedStyles } from '../../src/theme';
 import { useAuthViewModel } from '../../src/viewmodels/useAuthViewModel';
@@ -38,9 +37,6 @@ const createStyles = (theme: Theme) =>
       justifyContent: 'center',
       padding: 20,
       gap: 18,
-    },
-    topRow: {
-      alignItems: 'flex-end',
     },
     hero: {
       alignItems: 'center',
@@ -155,10 +151,6 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.topRow}>
-            <ThemeToggle />
-          </View>
-
           <View style={styles.hero}>
             <ParkiateLogo size={84} />
             <Text style={styles.brand}>{es.appName}</Text>

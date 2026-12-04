@@ -1,38 +1,25 @@
 import { StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { FloatingTabBar } from '../../src/components/FloatingTabBar';
 import { es } from '../../src/i18n/es';
-import { Theme, useTheme, useThemedStyles } from '../../src/theme';
+import { Theme, useThemedStyles } from '../../src/theme';
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    tabBar: {
-      backgroundColor: theme.colors.tabBar,
-      borderTopColor: theme.colors.border,
-      borderTopWidth: 1,
-      minHeight: 60,
-    },
-    tabLabel: {
-      fontSize: 12,
-      fontWeight: '700',
-    },
     scene: {
       backgroundColor: theme.colors.canvas,
     },
   });
 
 export default function TabsLayout() {
-  const { colors } = useTheme();
   const styles = useThemedStyles(createStyles);
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: styles.tabBar,
-        tabBarLabelStyle: styles.tabLabel,
         sceneStyle: styles.scene,
       }}
     >

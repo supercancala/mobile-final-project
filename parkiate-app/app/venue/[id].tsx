@@ -205,7 +205,7 @@ export default function VenueDetailScreen() {
 
   if (state.status === 'LOADING') {
     return (
-      <Screen topInset={false}>
+      <Screen topInset>
         <ScreenHeader onBack={handleBack} title={es.venue.screenTitle} />
         <View style={styles.centered}>
           <Ionicons name="car-sport-outline" size={32} color={colors.accent} />
@@ -217,7 +217,7 @@ export default function VenueDetailScreen() {
 
   if (state.status === 'ERROR' || !state.data) {
     return (
-      <Screen>
+      <Screen topInset>
         <ScreenHeader onBack={handleBack} title={es.venue.screenTitle} />
         <View style={styles.centered}>
           <Ionicons name="alert-circle-outline" size={36} color={colors.dangerText} />
@@ -232,7 +232,7 @@ export default function VenueDetailScreen() {
   const isFlat = selectedZone?.pricingUnit === 'flat';
 
   return (
-    <Screen bottomInset>
+    <Screen topInset bottomInset>
       <ScreenHeader onBack={handleBack} title={es.venue.screenTitle} />
       <KeyboardAvoidingView
         style={styles.flex}

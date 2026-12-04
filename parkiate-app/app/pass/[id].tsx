@@ -156,7 +156,7 @@ export default function PassScreen() {
 
   if (state.status === 'LOADING') {
     return (
-      <Screen>
+      <Screen topInset>
         <ScreenHeader onBack={handleBack} title={es.pass.title} />
         <View style={styles.centered}>
           <Ionicons name="lock-closed-outline" size={32} color={colors.accent} />
@@ -168,7 +168,7 @@ export default function PassScreen() {
 
   if (state.status === 'ERROR' || !state.data) {
     return (
-      <Screen>
+      <Screen topInset>
         <ScreenHeader onBack={handleBack} title={es.pass.title} />
         <View style={styles.centered}>
           <Ionicons name="alert-circle-outline" size={36} color={colors.dangerText} />
@@ -191,7 +191,7 @@ export default function PassScreen() {
     reservation.status === 'ACTIVE' ? 'success' : reservation.status === 'CANCELLED' ? 'danger' : 'neutral';
 
   return (
-    <Screen bottomInset>
+    <Screen topInset bottomInset>
       <ScreenHeader onBack={handleBack} title={es.pass.title} />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <GlassCard padded={false} borderRadius={28}>

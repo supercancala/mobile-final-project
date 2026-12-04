@@ -9,6 +9,7 @@ import { GlassInput } from '../../src/components/GlassInput';
 import { Screen } from '../../src/components/Screen';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
 import { VenueCard } from '../../src/components/VenueCard';
+import { useTabBarPadding } from '../../src/components/FloatingTabBar';
 import { VenueCardSkeleton } from '../../src/components/VenueCardSkeleton';
 import { es, getGreeting, translateMessage } from '../../src/i18n/es';
 import { ParkingVenue, VenueCategory } from '../../src/models';
@@ -72,6 +73,7 @@ const createStyles = (theme: Theme) =>
 export default function ExploreScreen() {
   const router = useRouter();
   const styles = useThemedStyles(createStyles);
+  const tabPadding = useTabBarPadding();
   const { colors } = useTheme();
   const { authState } = useAuthViewModel();
   const {
@@ -132,7 +134,7 @@ export default function ExploreScreen() {
   ) : undefined;
 
   return (
-    <Screen>
+    <Screen topInset>
       <ScreenHeader
         onMenu={handleOpenMenu}
         title={`${getGreeting(new Date().getHours())}, ${firstName}`}
@@ -166,7 +168,7 @@ export default function ExploreScreen() {
           data={venues}
           keyExtractor={keyExtractor}
           renderItem={renderVenue}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, tabPadding]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={listHeader}

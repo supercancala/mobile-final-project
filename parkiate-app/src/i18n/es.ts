@@ -15,18 +15,10 @@ export const es = {
     openMenu: 'Abrir menú',
     km: 'km',
   },
-  theme: {
-    toLight: 'Cambiar a tema claro',
-    toDark: 'Cambiar a tema oscuro',
-    light: 'Tema Claro',
-    dark: 'Tema Oscuro',
-    appearance: 'Apariencia',
-  },
-  banner: {
-    online: 'Conectado',
-    offline: 'Sin conexión · Guardando tus reservas en el teléfono',
+  strip: {
+    offline: 'Sin conexión',
     syncing: (n: number) =>
-      `Sincronizando ${n} ${n === 1 ? 'reserva pendiente' : 'reservas pendientes'}...`,
+      `Sincronizando ${n} ${n === 1 ? 'reserva' : 'reservas'}...`,
   },
   tabs: {
     explore: 'Explorar',
@@ -101,7 +93,7 @@ export const es = {
   map: {
     title: 'Mapa interactivo',
     subtitle: 'Toca un precio para ver el parqueo',
-    offlinePill: 'Modo sin conexión · Mostrando ubicaciones guardadas',
+    offlinePill: 'Sin conexión · Ubicaciones guardadas',
     closeSummary: 'Cerrar resumen',
     cta: 'Ver Zonas y Reservar',
     spotsLive: (n: number) => `${n} ${n === 1 ? 'espacio libre' : 'espacios libres'}`,

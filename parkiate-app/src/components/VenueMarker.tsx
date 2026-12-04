@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 import { ParkingVenue } from '../models';
-import { radius, Theme, useThemedStyles, useTheme } from '../theme';
+import { radius, Theme, useThemedStyles } from '../theme';
 import { getBasePriceTag } from '../utils/venueDisplay';
 
 interface VenueMarkerProps {
@@ -26,7 +26,7 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       borderWidth: 2,
       borderColor: theme.colors.primary,
-      backgroundColor: theme.isDark ? 'rgba(24, 19, 44, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+      backgroundColor: 'rgba(255, 255, 255, 0.97)',
     },
     pillSelected: {
       backgroundColor: SELECTED_PURPLE,
@@ -51,7 +51,6 @@ const createStyles = (theme: Theme) =>
 /** Rounded price-pill map marker. Stops re-rendering its bitmap once settled. */
 function VenueMarkerBase({ venue, selected, onSelect }: VenueMarkerProps) {
   const styles = useThemedStyles(createStyles);
-  const { mode } = useTheme();
   const price = getBasePriceTag(venue);
   const [tracksViewChanges, setTracksViewChanges] = useState(true);
 
@@ -59,7 +58,7 @@ function VenueMarkerBase({ venue, selected, onSelect }: VenueMarkerProps) {
     setTracksViewChanges(true);
     const timer = setTimeout(() => setTracksViewChanges(false), 450);
     return () => clearTimeout(timer);
-  }, [selected, mode, price]);
+  }, [selected, price]);
 
   const handlePress = useCallback(() => onSelect(venue.id), [onSelect, venue.id]);
 
@@ -68,6 +67,7 @@ function VenueMarkerBase({ venue, selected, onSelect }: VenueMarkerProps) {
       coordinate={{ latitude: venue.lat, longitude: venue.lng }}
       tracksViewChanges={tracksViewChanges}
       onPress={handlePress}
+      stopPropagation
       anchor={{ x: 0.5, y: 0.5 }}
       zIndex={selected ? 10 : 1}
       accessibilityLabel={`${venue.name}, ${price}`}

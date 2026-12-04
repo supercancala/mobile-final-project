@@ -14,9 +14,9 @@ const styles = StyleSheet.create({
 
 /** Canvas color plus two soft purple radial glows (ambient backdrop). */
 export function ScreenBackground() {
-  const { colors, isDark } = useTheme();
-  const strengthA = isDark ? 0.34 : 0.2;
-  const strengthB = isDark ? 0.2 : 0.12;
+  const { colors } = useTheme();
+  const strengthA = 0.2;
+  const strengthB = 0.12;
 
   return (
     <View style={[styles.fill, { backgroundColor: colors.canvas }]} pointerEvents="none">
