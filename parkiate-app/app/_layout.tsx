@@ -1,14 +1,38 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ConnectivityBanner } from '../src/components/ConnectivityBanner';
+import { Screen } from '../src/components/Screen';
+import { es } from '../src/i18n/es';
+import { Theme, ThemeProvider, useTheme, useThemedStyles } from '../src/theme';
 import { useAuthViewModel } from '../src/viewmodels/useAuthViewModel';
-import { useConnectivityViewModel } from '../src/viewmodels/useConnectivityViewModel';
 
-export default function RootLayout() {
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: theme.colors.canvas,
+    },
+    loading: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+    },
+    loadingText: {
+      fontSize: 14,
+      color: theme.colors.textMuted,
+    },
+  });
+
+function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
   const { authState } = useAuthViewModel();
-  const connectivity = useConnectivityViewModel();
+  const { isDark, colors } = useTheme();
+  const styles = useThemedStyles(createStyles);
 
   const isLoading = authState.status === 'LOADING';
   const isAuthenticated = authState.data.isAuthenticated;
@@ -27,83 +51,43 @@ export default function RootLayout() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <ActivityIndicator size="large" />
-        <Text style={styles.loadingText}>Verifying secure session...</Text>
-      </SafeAreaView>
+      <Screen topInset bottomInset>
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={styles.loadingText}>{es.loadingSession}</Text>
+        </View>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+      </Screen>
     );
   }
 
-  const isOnline = connectivity.data.isOnline;
-  const pendingCount = connectivity.pendingSyncCount;
-
-  let bannerLabel = 'Online';
-  let bannerStyle = styles.bannerOnline;
-  if (!isOnline && pendingCount > 0) {
-    bannerLabel = `Offline Mode • Pending Sync (${pendingCount})`;
-    bannerStyle = styles.bannerOffline;
-  } else if (!isOnline) {
-    bannerLabel = 'Offline Mode';
-    bannerStyle = styles.bannerOffline;
-  } else if (pendingCount > 0) {
-    bannerLabel = `Pending Sync (${pendingCount})`;
-    bannerStyle = styles.bannerPending;
-  }
-
   return (
-    <SafeAreaView style={styles.container}>
-      {isAuthenticated && (
-        <View style={[styles.statusBanner, bannerStyle]}>
-          <Text style={styles.statusBannerText}>{bannerLabel}</Text>
-        </View>
-      )}
-      <Stack>
-        <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="venue/[id]" options={{ title: 'Reserve Parking' }} />
-        <Stack.Screen name="pass/[id]" options={{ title: 'Parking Pass' }} />
-        <Stack.Screen
-          name="menu-modal"
-          options={{ presentation: 'modal', title: 'Driver & Security' }}
-        />
+    <View style={styles.container}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {isAuthenticated ? <ConnectivityBanner /> : null}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.canvas },
+          animation: 'fade_from_bottom',
+        }}
+      >
+        <Stack.Screen name="(auth)/login" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="venue/[id]" />
+        <Stack.Screen name="pass/[id]" />
+        <Stack.Screen name="menu-modal" options={{ presentation: 'modal' }} />
       </Stack>
-    </SafeAreaView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  loadingContainer: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  loadingText: {
-    fontSize: 14,
-    color: '#333333',
-  },
-  statusBanner: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-  },
-  bannerOnline: {
-    backgroundColor: '#166534',
-  },
-  bannerOffline: {
-    backgroundColor: '#991B1B',
-  },
-  bannerPending: {
-    backgroundColor: '#B45309',
-  },
-  statusBannerText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-});
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <RootNavigator />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

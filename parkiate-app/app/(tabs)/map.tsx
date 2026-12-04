@@ -1,7 +1,22 @@
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import MapView, { Marker } from 'react-native-maps';
-import { ParkingVenue } from '../../src/models';
+import MapView from 'react-native-maps';
+import { Badge } from '../../src/components/Badge';
+import { Button } from '../../src/components/Button';
+import { GlassCard } from '../../src/components/GlassCard';
+import { PressableScale } from '../../src/components/PressableScale';
+import { Screen } from '../../src/components/Screen';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { VenueMarker } from '../../src/components/VenueMarker';
+import { es } from '../../src/i18n/es';
+import { darkMapStyle, MIN_TOUCH_TARGET, Theme, useTheme, useThemedStyles } from '../../src/theme';
+import {
+  formatDistance,
+  getStartingRateLabel,
+  getTotalAvailableSpots,
+} from '../../src/utils/venueDisplay';
 import { useExploreViewModel } from '../../src/viewmodels/useExploreViewModel';
 
 const MANAGUA_REGION = {
@@ -11,63 +26,183 @@ const MANAGUA_REGION = {
   longitudeDelta: 0.08,
 };
 
-function getBaselinePrice(venue: ParkingVenue): string {
-  if (venue.zones.length === 0) return 'C$--';
-  const minRate = Math.min(...venue.zones.map((z) => z.hourlyRateNio));
-  return `C$${minRate}`;
-}
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    mapWrap: {
+      flex: 1,
+    },
+    map: {
+      flex: 1,
+    },
+    offlineWrap: {
+      position: 'absolute',
+      top: 10,
+      left: 16,
+      right: 16,
+      alignItems: 'center',
+    },
+    offlineContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+    },
+    offlineText: {
+      flexShrink: 1,
+      fontSize: 12,
+      fontWeight: '700',
+      color: theme.colors.warningText,
+    },
+    summaryWrap: {
+      position: 'absolute',
+      left: 16,
+      right: 16,
+      bottom: 16,
+    },
+    summaryTop: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+    },
+    summaryTitles: {
+      flex: 1,
+    },
+    summaryName: {
+      fontSize: 18,
+      fontWeight: '800',
+      color: theme.colors.text,
+    },
+    summaryAddress: {
+      marginTop: 2,
+      fontSize: 13,
+      color: theme.colors.textMuted,
+    },
+    closeButton: {
+      width: MIN_TOUCH_TARGET,
+      height: MIN_TOUCH_TARGET,
+      marginTop: -8,
+      marginRight: -8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badges: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 10,
+    },
+    price: {
+      marginTop: 12,
+      fontSize: 20,
+      fontWeight: '900',
+      color: theme.colors.text,
+    },
+    cta: {
+      marginTop: 12,
+    },
+  });
 
 export default function MapScreen() {
   const router = useRouter();
+  const styles = useThemedStyles(createStyles);
+  const { mode, colors } = useTheme();
   const { filteredVenues, isOffline } = useExploreViewModel();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const selectedVenue = useMemo(
+    () => filteredVenues.find((venue) => venue.id === selectedId) ?? null,
+    [filteredVenues, selectedId]
+  );
+
+  const handleSelect = useCallback((id: string) => setSelectedId(id), []);
+  const handleClear = useCallback(() => setSelectedId(null), []);
+  const handleOpenMenu = useCallback(() => router.push('/menu-modal'), [router]);
+  const handleReserve = useCallback(() => {
+    if (selectedVenue) router.push(`/venue/${selectedVenue.id}`);
+  }, [router, selectedVenue]);
+
+  const spots = selectedVenue ? getTotalAvailableSpots(selectedVenue) : 0;
 
   return (
-    <View style={styles.container}>
-      {isOffline && (
-        <View style={styles.offlineBanner}>
-          <Text style={styles.offlineBannerText}>
-            Offline: Showing Cached Pins
-          </Text>
-        </View>
-      )}
+    <Screen constrain={false}>
+      <ScreenHeader onMenu={handleOpenMenu} title={es.map.title} subtitle={es.map.subtitle} />
 
-      <MapView style={styles.map} initialRegion={MANAGUA_REGION}>
-        {filteredVenues.map((venue) => {
-          const priceLabel = getBaselinePrice(venue);
-          return (
-            <Marker
+      <View style={styles.mapWrap}>
+        <MapView
+          style={styles.map}
+          initialRegion={MANAGUA_REGION}
+          userInterfaceStyle={mode}
+          customMapStyle={mode === 'dark' ? darkMapStyle : undefined}
+          toolbarEnabled={false}
+          onPress={handleClear}
+        >
+          {filteredVenues.map((venue) => (
+            <VenueMarker
               key={venue.id}
-              coordinate={{ latitude: venue.lat, longitude: venue.lng }}
-              title={`${venue.name} (${priceLabel})`}
-              description={`${venue.address} • Tap to reserve`}
-              onCalloutPress={() => router.push(`/venue/${venue.id}`)}
+              venue={venue}
+              selected={venue.id === selectedId}
+              onSelect={handleSelect}
             />
-          );
-        })}
-      </MapView>
-    </View>
+          ))}
+        </MapView>
+
+        {isOffline ? (
+          <View style={styles.offlineWrap} pointerEvents="none">
+            <GlassCard borderRadius={999} padded={false} contentStyle={styles.offlineContent}>
+              <Ionicons name="cloud-offline-outline" size={16} color={colors.warningText} />
+              <Text style={styles.offlineText}>{es.map.offlinePill}</Text>
+            </GlassCard>
+          </View>
+        ) : null}
+
+        {selectedVenue ? (
+          <View style={styles.summaryWrap}>
+            <GlassCard borderRadius={26}>
+              <View style={styles.summaryTop}>
+                <View style={styles.summaryTitles}>
+                  <Text style={styles.summaryName} numberOfLines={2}>
+                    {selectedVenue.name}
+                  </Text>
+                  <Text style={styles.summaryAddress} numberOfLines={1}>
+                    {selectedVenue.address}
+                  </Text>
+                </View>
+                <PressableScale
+                  onPress={handleClear}
+                  style={styles.closeButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={es.map.closeSummary}
+                >
+                  <Ionicons name="close" size={22} color={colors.textMuted} />
+                </PressableScale>
+              </View>
+
+              <View style={styles.badges}>
+                <Badge
+                  label={formatDistance(selectedVenue.distanceKm)}
+                  tone="primary"
+                  icon="navigate-outline"
+                />
+                <Badge
+                  label={spots > 0 ? es.map.spotsLive(spots) : es.explore.full}
+                  tone={spots > 0 ? 'success' : 'danger'}
+                  icon={spots > 0 ? 'checkmark-circle' : 'close-circle'}
+                />
+              </View>
+
+              <Text style={styles.price}>{getStartingRateLabel(selectedVenue)}</Text>
+
+              <Button
+                style={styles.cta}
+                label={es.map.cta}
+                icon="arrow-forward"
+                onPress={handleReserve}
+              />
+            </GlassCard>
+          </View>
+        ) : null}
+      </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  offlineBanner: {
-    backgroundColor: '#FEF3C7',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F59E0B',
-  },
-  offlineBannerText: {
-    color: '#92400E',
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  map: {
-    flex: 1,
-  },
-});

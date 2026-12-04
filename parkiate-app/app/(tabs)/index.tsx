@@ -1,202 +1,202 @@
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { Button } from '../../src/components/Button';
+import { FilterPills } from '../../src/components/FilterPills';
+import { GlassCard } from '../../src/components/GlassCard';
+import { GlassInput } from '../../src/components/GlassInput';
+import { Screen } from '../../src/components/Screen';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { VenueCard } from '../../src/components/VenueCard';
+import { VenueCardSkeleton } from '../../src/components/VenueCardSkeleton';
+import { es, getGreeting, translateMessage } from '../../src/i18n/es';
 import { ParkingVenue, VenueCategory } from '../../src/models';
+import { Theme, useTheme, useThemedStyles } from '../../src/theme';
+import { applyQuickFilter, QuickFilter } from '../../src/utils/venueDisplay';
+import { useAuthViewModel } from '../../src/viewmodels/useAuthViewModel';
 import { useExploreViewModel } from '../../src/viewmodels/useExploreViewModel';
 
-const CATEGORIES: VenueCategory[] = ['ALL', 'MALL', 'EVENT', 'UNIVERSITY'];
+type PillId = 'ALL' | 'AVAILABLE' | 'NEAREST' | 'MALL' | 'EVENT' | 'UNIVERSITY';
 
-function getLowestRateLabel(venue: ParkingVenue): string {
-  if (venue.zones.length === 0) return 'N/A';
-  const sorted = [...venue.zones].sort(
-    (a, b) => a.hourlyRateNio - b.hourlyRateNio
-  );
-  const lowest = sorted[0];
-  return lowest.priceLabel ?? `C$${lowest.hourlyRateNio}/hr`;
-}
+const PILL_OPTIONS: { id: PillId; label: string }[] = [
+  { id: 'ALL', label: es.explore.filterAll },
+  { id: 'AVAILABLE', label: es.explore.filterAvailable },
+  { id: 'NEAREST', label: es.explore.filterNearest },
+  { id: 'MALL', label: es.explore.categoryMall },
+  { id: 'EVENT', label: es.explore.categoryEvent },
+  { id: 'UNIVERSITY', label: es.explore.categoryUniversity },
+];
+
+const SKELETON_KEYS = ['sk-1', 'sk-2', 'sk-3'];
+
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    search: {
+      paddingHorizontal: 16,
+      paddingTop: 4,
+      paddingBottom: 10,
+    },
+    pills: {
+      paddingBottom: 8,
+    },
+    list: {
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 24,
+    },
+    cached: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 12,
+    },
+    cachedText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: '600',
+      color: theme.colors.warningText,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: 12,
+      paddingVertical: 24,
+    },
+    emptyText: {
+      fontSize: 14,
+      textAlign: 'center',
+      color: theme.colors.textMuted,
+    },
+  });
 
 export default function ExploreScreen() {
   const router = useRouter();
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useTheme();
+  const { authState } = useAuthViewModel();
   const {
     state,
     filteredVenues,
     searchQuery,
     setSearchQuery,
-    selectedCategory,
     setSelectedCategory,
     isRefreshing,
+    isOffline,
     refetch,
   } = useExploreViewModel();
 
+  const [activePill, setActivePill] = useState<PillId>('ALL');
+
+  const quickFilter: QuickFilter =
+    activePill === 'AVAILABLE' || activePill === 'NEAREST' ? activePill : 'ALL';
+
+  const handleSelectPill = useCallback(
+    (id: PillId) => {
+      setActivePill(id);
+      const category: VenueCategory =
+        id === 'MALL' || id === 'EVENT' || id === 'UNIVERSITY' ? id : 'ALL';
+      setSelectedCategory(category);
+    },
+    [setSelectedCategory]
+  );
+
+  const venues = useMemo(
+    () => applyQuickFilter(filteredVenues, quickFilter),
+    [filteredVenues, quickFilter]
+  );
+
+  const handleOpenVenue = useCallback(
+    (venueId: string) => router.push(`/venue/${venueId}`),
+    [router]
+  );
+  const handleOpenMenu = useCallback(() => router.push('/menu-modal'), [router]);
+  const handleRefresh = useCallback(() => {
+    void refetch().catch(() => undefined);
+  }, [refetch]);
+
+  const renderVenue = useCallback(
+    ({ item }: { item: ParkingVenue }) => <VenueCard venue={item} onPress={handleOpenVenue} />,
+    [handleOpenVenue]
+  );
+  const keyExtractor = useCallback((item: ParkingVenue) => item.id, []);
+
+  const firstName = authState.data.user?.name.trim().split(/\s+/)[0] || es.explore.driver;
+  const isLoading = state.status === 'LOADING' && venues.length === 0;
+  const hasError = state.status === 'ERROR' && venues.length === 0;
+
+  const listHeader = isOffline && venues.length > 0 ? (
+    <View style={styles.cached}>
+      <Ionicons name="cloud-offline-outline" size={16} color={colors.warningText} />
+      <Text style={styles.cachedText}>{es.explore.cachedFallback}</Text>
+    </View>
+  ) : undefined;
+
   return (
-    <View style={styles.container}>
-      <TextInput
-        style={styles.searchInput}
-        placeholder="Search Managua venues or zones..."
-        value={searchQuery}
-        onChangeText={setSearchQuery}
+    <Screen>
+      <ScreenHeader
+        onMenu={handleOpenMenu}
+        title={`${getGreeting(new Date().getHours())}, ${firstName}`}
+        subtitle={es.tagline}
       />
 
-      <View style={styles.filterRow}>
-        {CATEGORIES.map((category) => {
-          const active = selectedCategory === category;
-          return (
-            <Pressable
-              key={category}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              onPress={() => setSelectedCategory(category)}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  active && styles.filterChipTextActive,
-                ]}
-              >
-                {category}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View style={styles.search}>
+        <GlassInput
+          icon="search"
+          placeholder={es.explore.searchPlaceholder}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+          autoCorrect={false}
+          accessibilityLabel={es.explore.searchLabel}
+        />
       </View>
 
-      {state.status === 'LOADING' && filteredVenues.length === 0 ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" />
-          <Text>Loading parking venues...</Text>
+      <View style={styles.pills}>
+        <FilterPills options={PILL_OPTIONS} activeId={activePill} onSelect={handleSelectPill} />
+      </View>
+
+      {isLoading ? (
+        <View style={styles.list}>
+          {SKELETON_KEYS.map((key) => (
+            <VenueCardSkeleton key={key} />
+          ))}
         </View>
       ) : (
         <FlatList
-          data={filteredVenues}
-          keyExtractor={(item) => item.id}
+          data={venues}
+          keyExtractor={keyExtractor}
+          renderItem={renderVenue}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          ListHeaderComponent={listHeader}
           refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={refetch} />
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
+            />
           }
           ListEmptyComponent={
-            <View style={styles.centered}>
-              <Text style={styles.emptyText}>
-                {state.error || 'No venues match your filter.'}
-              </Text>
-            </View>
+            <GlassCard>
+              <View style={styles.empty}>
+                <Ionicons
+                  name={hasError ? 'alert-circle-outline' : 'search-outline'}
+                  size={32}
+                  color={colors.accent}
+                />
+                <Text style={styles.emptyText}>
+                  {hasError ? translateMessage(state.error) : es.explore.empty}
+                </Text>
+                {hasError ? (
+                  <Button variant="ghost" label={es.common.retry} onPress={handleRefresh} />
+                ) : null}
+              </View>
+            </GlassCard>
           }
-          renderItem={({ item }) => (
-            <Pressable
-              style={styles.card}
-              onPress={() => router.push(`/venue/${item.id}`)}
-            >
-              <View style={styles.cardHeader}>
-                <Text style={styles.venueName}>{item.name}</Text>
-                <Text style={styles.rateText}>
-                  From {getLowestRateLabel(item)}
-                </Text>
-              </View>
-              <Text style={styles.addressText}>{item.address}</Text>
-              <View style={styles.cardFooter}>
-                <Text style={styles.metaText}>{item.category}</Text>
-                <Text style={styles.metaText}>
-                  {item.distanceKm !== undefined
-                    ? `${item.distanceKm.toFixed(1)} km`
-                    : '-- km'}
-                </Text>
-              </View>
-            </Pressable>
-          )}
         />
       )}
-    </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  searchInput: {
-    borderWidth: 1,
-    borderColor: '#CCCCCC',
-    borderRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 10,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-  },
-  filterChip: {
-    borderWidth: 1,
-    borderColor: '#CCCCCC',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  filterChipActive: {
-    backgroundColor: '#111827',
-    borderColor: '#111827',
-  },
-  filterChipText: {
-    fontSize: 12,
-    color: '#111827',
-  },
-  filterChipTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    gap: 8,
-  },
-  emptyText: {
-    color: '#666666',
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 10,
-    gap: 4,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  venueName: {
-    fontSize: 16,
-    fontWeight: '600',
-    flex: 1,
-  },
-  rateText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#166534',
-  },
-  addressText: {
-    fontSize: 13,
-    color: '#555555',
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  metaText: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-});

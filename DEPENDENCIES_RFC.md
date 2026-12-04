@@ -123,3 +123,21 @@
 - **(b) Required OS permissions:** None (development/build tooling only).
 - **(c) Security & privacy footprint:** Compile-time type safety reduces runtime type-coercion bugs; `tsx` is used only for local dev execution, while compiled JS (`dist/`) is produced via `tsc`.
 - **(d) Offline/lifecycle impact:** Zero production runtime footprint when running compiled `dist/index.js`.
+
+### [DEPENDENCY RFC] `cloudflared` (Dev-only tunnel, run via `npx`, NOT an app dependency)
+- **(a) Package name & purpose:** `cloudflared` (npm wrapper around Cloudflare's tunnel binary) — exposes the local Express API on a temporary public HTTPS URL (`*.trycloudflare.com`) so a physical phone on any WiFi/cellular network can reach it without LAN IP configuration. Launched by `scripts/dev-tunnel.mjs`; never bundled into the mobile app and not in any `package.json`.
+- **(b) Required OS permissions:** None beyond outbound network. Needs no inbound firewall rule (the tunnel connects outward).
+- **(c) Security & privacy footprint:** Quick tunnels publish the API to the public internet at an unguessable, ephemeral URL that dies when the process stops. API still requires JWT on protected routes; `JWT_SECRET` must be set. Downloads a third-party binary on first run. Use for local development/demo only, never production.
+- **(d) Offline/lifecycle impact:** None on the app. The URL changes every run, so the script injects it as `EXPO_PUBLIC_API_URL` at Metro start; the app's existing offline SQLite/outbox fallback is unchanged. The script terminates the tunnel, API and Expo child processes on exit.
+
+### [DEPENDENCY RFC] `expo-blur`
+- **(a) Package name & purpose:** `expo-blur` — Provides the native `BlurView` used by the shared `<GlassCard>` component to render frosted-glass (glassmorphic) surfaces for the Parkiate "Noche Managua" / "Día Claro" visual identity.
+- **(b) Required OS permissions:** None.
+- **(c) Security & privacy footprint:** Pure presentation module. No network access, no storage, no data collection, and it never touches reservation, plate, or token data (it only blurs pixels behind a view). First-party Expo SDK module.
+- **(d) Offline/lifecycle impact:** None offline. No subscriptions, timers, or listeners, so nothing to dispose; the native view is torn down with its parent on unmount. Falls back to a layered translucent surface when the blur is unavailable.
+
+### [DEPENDENCY RFC] `react-native-safe-area-context` (declared as a direct dependency; already installed transitively via `expo-router`)
+- **(a) Package name & purpose:** `react-native-safe-area-context` — Exposes device safe-area insets (notch, status bar, home indicator, landscape side cutouts) so screens stay usable in portrait and landscape. Already a required peer of `expo-router`; this entry only promotes it to an explicit dependency so app code does not import an undeclared package.
+- **(b) Required OS permissions:** None.
+- **(c) Security & privacy footprint:** Reads window inset geometry only. No network, storage, or personal data. First-party Expo-recommended module.
+- **(d) Offline/lifecycle impact:** None offline. Inset listeners are managed by the library's provider and are removed on unmount. No new package is downloaded beyond the version Expo already resolved.

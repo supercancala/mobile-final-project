@@ -1,17 +1,121 @@
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback } from 'react';
+import { Alert, FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useReservationsViewModel } from '../../src/viewmodels/useReservationsViewModel';
+import { Badge } from '../../src/components/Badge';
+import { Button } from '../../src/components/Button';
+import { GlassCard } from '../../src/components/GlassCard';
+import { PerforatedDivider } from '../../src/components/PerforatedDivider';
+import { PressableScale } from '../../src/components/PressableScale';
+import { Screen } from '../../src/components/Screen';
+import { ScreenHeader } from '../../src/components/ScreenHeader';
+import { SegmentedControl } from '../../src/components/SegmentedControl';
+import { VenueCardSkeleton } from '../../src/components/VenueCardSkeleton';
+import { es, formatCordobas, formatDateTime, translateMessage } from '../../src/i18n/es';
+import { Reservation } from '../../src/models';
+import { Theme, useTheme, useThemedStyles } from '../../src/theme';
+import {
+  ReservationViewMode,
+  useReservationsViewModel,
+} from '../../src/viewmodels/useReservationsViewModel';
+
+const MODE_OPTIONS: { id: ReservationViewMode; label: string }[] = [
+  { id: 'ACTIVE', label: es.reservations.active },
+  { id: 'HISTORY', label: es.reservations.history },
+];
+
+const createStyles = (theme: Theme) =>
+  StyleSheet.create({
+    controls: {
+      paddingHorizontal: 16,
+      paddingBottom: 10,
+      gap: 10,
+    },
+    queued: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: theme.colors.warningText,
+    },
+    list: {
+      paddingHorizontal: 16,
+      paddingBottom: 24,
+    },
+    ticketWrap: {
+      marginBottom: 14,
+    },
+    top: {
+      padding: 16,
+      gap: 4,
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    venue: {
+      flex: 1,
+      fontSize: 17,
+      fontWeight: '800',
+      color: theme.colors.text,
+    },
+    zone: {
+      fontSize: 13,
+      color: theme.colors.textMuted,
+    },
+    bottom: {
+      padding: 16,
+      paddingTop: 4,
+      gap: 10,
+    },
+    meta: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 14,
+    },
+    metaItem: {
+      fontSize: 13,
+      color: theme.colors.text,
+    },
+    metaStrong: {
+      fontWeight: '800',
+    },
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    cancelButton: {
+      minHeight: 48,
+      paddingHorizontal: 14,
+    },
+    viewPass: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    viewPassText: {
+      fontSize: 13,
+      fontWeight: '700',
+      color: theme.colors.accent,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 24,
+    },
+    emptyText: {
+      fontSize: 14,
+      textAlign: 'center',
+      color: theme.colors.textMuted,
+    },
+  });
 
 export default function ReservationsScreen() {
   const router = useRouter();
+  const styles = useThemedStyles(createStyles);
+  const { colors } = useTheme();
   const {
     state,
     reservations,
@@ -23,235 +127,156 @@ export default function ReservationsScreen() {
     isRefreshing,
   } = useReservationsViewModel();
 
-  return (
-    <View style={styles.container}>
-      <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>
-          {viewMode === 'ACTIVE' ? 'Activas' : 'Historial'}
-        </Text>
-        <View style={styles.toggleGroup}>
-          <Pressable
-            style={[
-              styles.toggleButton,
-              viewMode === 'ACTIVE' && styles.toggleButtonActive,
-            ]}
-            onPress={() => setViewMode('ACTIVE')}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                viewMode === 'ACTIVE' && styles.toggleTextActive,
-              ]}
+  const handleOpenMenu = useCallback(() => router.push('/menu-modal'), [router]);
+  const handleRefresh = useCallback(() => {
+    void refetch().catch(() => undefined);
+  }, [refetch]);
+
+  const confirmCancel = useCallback(
+    (id: string) => {
+      Alert.alert(es.reservations.cancelTitle, es.reservations.cancelBody, [
+        { text: es.common.keep, style: 'cancel' },
+        {
+          text: es.reservations.cancelConfirm,
+          style: 'destructive',
+          onPress: () => {
+            cancelReservation(id).catch(() => {
+              Alert.alert(es.reservations.cancelFailed);
+            });
+          },
+        },
+      ]);
+    },
+    [cancelReservation]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Reservation }) => {
+      const synced = item.syncStatus === 'SYNCED';
+      const statusTone =
+        item.status === 'ACTIVE' ? 'success' : item.status === 'CANCELLED' ? 'danger' : 'neutral';
+      return (
+        <View style={styles.ticketWrap}>
+          <GlassCard padded={false}>
+            <PressableScale
+              onPress={() => router.push(`/pass/${item.id}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`${es.reservations.openPass}: ${item.venueName}`}
+              style={styles.top}
             >
-              Activas
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[
-              styles.toggleButton,
-              viewMode === 'HISTORY' && styles.toggleButtonActive,
-            ]}
-            onPress={() => setViewMode('HISTORY')}
-          >
-            <Text
-              style={[
-                styles.toggleText,
-                viewMode === 'HISTORY' && styles.toggleTextActive,
-              ]}
-            >
-              Historial
-            </Text>
-          </Pressable>
+              <View style={styles.topRow}>
+                <Text style={styles.venue} numberOfLines={2}>
+                  {item.venueName}
+                </Text>
+                <Badge
+                  label={es.status.sync[item.syncStatus]}
+                  tone={synced ? 'success' : 'warning'}
+                  icon={synced ? 'cloud-done-outline' : 'time-outline'}
+                />
+              </View>
+              <Text style={styles.zone}>{item.zoneName}</Text>
+            </PressableScale>
+
+            <PerforatedDivider />
+
+            <View style={styles.bottom}>
+              <View style={styles.meta}>
+                <Text style={styles.metaItem}>
+                  {es.reservations.plate}: <Text style={styles.metaStrong}>{item.licensePlate}</Text>
+                </Text>
+                <Text style={styles.metaItem}>{es.venue.hoursUnit(item.hours)}</Text>
+                <Text style={[styles.metaItem, styles.metaStrong]}>
+                  {formatCordobas(item.totalNio)}
+                </Text>
+              </View>
+              <Text style={styles.zone}>{formatDateTime(item.startTime)}</Text>
+
+              <View style={styles.actions}>
+                <Badge label={es.status.reservation[item.status]} tone={statusTone} />
+                {item.status === 'ACTIVE' ? (
+                  <Button
+                    variant="danger"
+                    label={es.reservations.cancel}
+                    onPress={() => confirmCancel(item.id)}
+                    style={styles.cancelButton}
+                  />
+                ) : (
+                  <PressableScale
+                    onPress={() => router.push(`/pass/${item.id}`)}
+                    accessibilityRole="button"
+                    style={styles.viewPass}
+                  >
+                    <Text style={styles.viewPassText}>{es.reservations.openPass}</Text>
+                    <Ionicons name="chevron-forward" size={14} color={colors.accent} />
+                  </PressableScale>
+                )}
+              </View>
+            </View>
+          </GlassCard>
         </View>
+      );
+    },
+    [styles, router, confirmCancel, colors.accent]
+  );
+
+  const isLoading = state.status === 'LOADING' && reservations.length === 0;
+  const hasError = state.status === 'ERROR' && reservations.length === 0;
+
+  return (
+    <Screen>
+      <ScreenHeader
+        onMenu={handleOpenMenu}
+        title={es.reservations.title}
+        subtitle={es.reservations.subtitle}
+      />
+
+      <View style={styles.controls}>
+        <SegmentedControl options={MODE_OPTIONS} value={viewMode} onChange={setViewMode} />
+        {pendingSyncCount > 0 ? (
+          <Text style={styles.queued}>{es.reservations.queued(pendingSyncCount)}</Text>
+        ) : null}
       </View>
 
-      {pendingSyncCount > 0 && (
-        <Text style={styles.syncNote}>
-          {pendingSyncCount} reservation change(s) queued for sync.
-        </Text>
-      )}
-
-      {state.status === 'LOADING' && reservations.length === 0 ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" />
-          <Text>Loading reservations...</Text>
+      {isLoading ? (
+        <View style={styles.list}>
+          <VenueCardSkeleton />
+          <VenueCardSkeleton />
         </View>
       ) : (
         <FlatList
           data={reservations}
           keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isRefreshing} onRefresh={refetch} />
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.accent}
+              colors={[colors.accent]}
+            />
           }
           ListEmptyComponent={
-            <View style={styles.centered}>
-              <Text style={styles.emptyText}>
-                {viewMode === 'ACTIVE'
-                  ? 'No active parking reservations.'
-                  : 'No past or cancelled reservations.'}
-              </Text>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              style={styles.card}
-              onPress={() => router.push(`/pass/${item.id}`)}
-            >
-              <View style={styles.cardTop}>
-                <Text style={styles.venueName}>{item.venueName}</Text>
-                <Text
-                  style={[
-                    styles.syncBadge,
-                    item.syncStatus === 'SYNCED'
-                      ? styles.badgeSynced
-                      : styles.badgePending,
-                  ]}
-                >
-                  {item.syncStatus}
+            <GlassCard>
+              <View style={styles.empty}>
+                <Ionicons
+                  name={hasError ? 'alert-circle-outline' : 'ticket-outline'}
+                  size={32}
+                  color={colors.accent}
+                />
+                <Text style={styles.emptyText}>
+                  {hasError
+                    ? translateMessage(state.error)
+                    : viewMode === 'ACTIVE'
+                      ? es.reservations.emptyActive
+                      : es.reservations.emptyHistory}
                 </Text>
               </View>
-
-              <Text style={styles.zoneText}>{item.zoneName}</Text>
-              <Text style={styles.metaText}>
-                Plate: {item.licensePlate} • {item.hours}h • C${item.totalNio}
-              </Text>
-
-              <View style={styles.cardActions}>
-                <Text style={styles.statusText}>Status: {item.status}</Text>
-                {item.status === 'ACTIVE' && (
-                  <Pressable
-                    style={styles.cancelButton}
-                    onPress={() => void cancelReservation(item.id)}
-                  >
-                    <Text style={styles.cancelButtonText}>Cancel</Text>
-                  </Pressable>
-                )}
-              </View>
-            </Pressable>
-          )}
+            </GlassCard>
+          }
         />
       )}
-    </View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 12,
-    backgroundColor: '#FFFFFF',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  toggleGroup: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  toggleButton: {
-    borderWidth: 1,
-    borderColor: '#CCCCCC',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  toggleButtonActive: {
-    backgroundColor: '#111827',
-    borderColor: '#111827',
-  },
-  toggleText: {
-    fontSize: 13,
-    color: '#111827',
-  },
-  toggleTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  syncNote: {
-    fontSize: 12,
-    color: '#B45309',
-    marginBottom: 8,
-  },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    gap: 8,
-  },
-  emptyText: {
-    color: '#666666',
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 6,
-    padding: 12,
-    marginBottom: 10,
-    gap: 4,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  venueName: {
-    fontSize: 15,
-    fontWeight: '600',
-    flex: 1,
-  },
-  syncBadge: {
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  badgeSynced: {
-    backgroundColor: '#DCFCE7',
-    color: '#166534',
-  },
-  badgePending: {
-    backgroundColor: '#FEF3C7',
-    color: '#92400E',
-  },
-  zoneText: {
-    fontSize: 13,
-    color: '#374151',
-  },
-  metaText: {
-    fontSize: 13,
-    color: '#4B5563',
-  },
-  cardActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
-  },
-  cancelButton: {
-    borderWidth: 1,
-    borderColor: '#DC2626',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  cancelButtonText: {
-    color: '#DC2626',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-});
