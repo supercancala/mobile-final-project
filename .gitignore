@@ -164,3 +164,6 @@ expo-env.d.ts
 *.db
 *.db-wal
 *.db-shm
+
+# dev launcher logs
+.dev-logs/

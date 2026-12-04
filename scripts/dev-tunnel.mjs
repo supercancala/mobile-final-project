@@ -1,17 +1,25 @@
-// One command dev launcher: tunnel -> read URL -> start API + Expo with that URL.
-// Usage (from repo root): node scripts/dev-tunnel.mjs
+// One command dev launcher: API -> cloudflared tunnel -> wait until it answers -> Expo.
+// Usage (from repo root):  node scripts/dev-tunnel.mjs
+//
+// Expo gets the real terminal (stdio: 'inherit') so its URL, QR code and the
+// interactive menu (r = reload, m = menu...) work. API logs go to a file so they
+// never scroll the QR away:  Get-Content .dev-logs/api.log -Wait   (PowerShell)
 import { spawn, execSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.PORT || '3000';
+const logDir = path.join(root, '.dev-logs');
 const children = [];
 
-function run(name, cmd, cwd, env = {}) {
-  const child = spawn(cmd, { cwd, shell: true, env: { ...process.env, ...env } });
+fs.mkdirSync(logDir, { recursive: true });
+const apiLog = fs.createWriteStream(path.join(logDir, 'api.log'), { flags: 'w' });
+
+function run(cmd, cwd, { env = {}, stdio = 'pipe' } = {}) {
+  const child = spawn(cmd, { cwd, shell: true, stdio, env: { ...process.env, ...env } });
   children.push(child);
-  child.on('exit', (code) => console.log(`[${name}] exited (${code})`));
   return child;
 }
 
@@ -27,35 +35,59 @@ process.on('SIGINT', () => { killAll(); process.exit(0); });
 process.on('SIGTERM', () => { killAll(); process.exit(0); });
 process.on('exit', killAll);
 
-// 1. API
-const api = run('api', 'npm run dev', path.join(root, 'parkiate-api'));
-api.stdout.on('data', (d) => process.stdout.write(`[api] ${d}`));
-api.stderr.on('data', (d) => process.stderr.write(`[api] ${d}`));
+async function waitForHealth(url, attempts = 40) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) return true;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return false;
+}
 
-// 2. Tunnel -> parse URL from output
-console.log('[tunnel] starting cloudflared quick tunnel...');
-const tunnel = run('tunnel', `npx --yes cloudflared tunnel --url http://localhost:${PORT}`, root);
+// 1. API (logs to file)
+const api = run('npm run dev', path.join(root, 'parkiate-api'));
+api.stdout.on('data', (d) => apiLog.write(d));
+api.stderr.on('data', (d) => apiLog.write(d));
+
+// 2. Tunnel -> parse URL
+console.log('[dev] starting API and cloudflared tunnel...');
+const tunnel = run(`npx --yes cloudflared tunnel --url http://localhost:${PORT}`, root);
 let started = false;
-const timeout = setTimeout(() => {
-  if (!started) { console.error('[tunnel] no URL after 60s, giving up'); killAll(); process.exit(1); }
+const giveUp = setTimeout(() => {
+  if (!started) {
+    console.error('[dev] no tunnel URL after 60s, giving up');
+    killAll();
+    process.exit(1);
+  }
 }, 60000);
 
-function onTunnelOutput(d) {
-  const text = d.toString();
-  const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-  if (m && !started) {
-    started = true;
-    clearTimeout(timeout);
-    const url = m[0];
-    console.log(`\n[tunnel] API public URL: ${url}`);
-    console.log(`[tunnel] health check:   ${url}/health\n`);
-    // 3. Expo, with the fresh URL baked in; --clear so Metro doesn't reuse the old URL
-    const expo = run('expo', 'npx expo start --clear', path.join(root, 'parkiate-app'), {
-      EXPO_PUBLIC_API_URL: url,
-    });
-    expo.stdout.on('data', (d) => process.stdout.write(`[expo] ${d}`));
-    expo.stderr.on('data', (d) => process.stderr.write(`[expo] ${d}`));
-  }
+async function onTunnelOutput(d) {
+  if (started) return;
+  const m = d.toString().match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+  if (!m) return;
+  started = true;
+  clearTimeout(giveUp);
+  const url = m[0];
+  console.log(`[dev] tunnel URL: ${url}`);
+  console.log('[dev] waiting for the tunnel to answer...');
+
+  const healthy = await waitForHealth(url);
+  console.log(
+    healthy
+      ? `[dev] API reachable through the tunnel: ${url}/health`
+      : '[dev] WARNING: tunnel did not answer /health yet; the app may show offline for a few seconds'
+  );
+  console.log('[dev] API logs: .dev-logs/api.log');
+  console.log('[dev] Phone must be on the SAME WiFi as this PC to load the Expo QR.');
+  console.log('[dev] Every restart creates a NEW tunnel URL: re-scan the QR / press r so the app picks it up.\n');
+
+  // 3. Expo owns the terminal so it can print the URL + QR and take keypresses.
+  run('npx expo start --clear', path.join(root, 'parkiate-app'), {
+    stdio: 'inherit',
+    env: { EXPO_PUBLIC_API_URL: url, CI: '0' },
+  });
 }
 tunnel.stdout.on('data', onTunnelOutput);
 tunnel.stderr.on('data', onTunnelOutput);

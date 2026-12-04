@@ -122,6 +122,14 @@ export const es = {
       'Quedó guardada en tu teléfono y se enviará automáticamente cuando recuperes la conexión.',
     viewPass: 'Ver mi pase',
   },
+  plates: {
+    pick: 'Elegir una placa guardada',
+    save: 'Guardar esta placa para próximas reservas',
+    removeTitle: '¿Eliminar esta placa?',
+    removeBody: 'Ya no aparecerá en tus placas guardadas.',
+    removeConfirm: 'Eliminar',
+    removeLabel: 'Eliminar placa',
+  },
   reservations: {
     title: 'Mis Reservas',
     subtitle: 'Tus pases de parqueo',

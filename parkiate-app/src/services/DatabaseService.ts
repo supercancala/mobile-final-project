@@ -423,15 +423,31 @@ export const DatabaseService = {
       );
       const pendingLocalIds = new Set(pendingRows.map((r) => r.id));
 
-      await db.runAsync(`DELETE FROM reservations WHERE sync_status = 'SYNCED'`);
-
+      // Never bulk-delete local SYNCED tickets: an empty or reset server must not wipe
+      // the driver's passes. Upsert what the server knows and keep everything else.
       for (const res of encryptedServerReservations) {
         const targetServerId = res.serverId ?? res.id;
         if (pendingServerIds.has(targetServerId) || pendingLocalIds.has(res.id)) {
           continue;
         }
+
+        const existing = await db.getFirstAsync<{ id: string }>(
+          `SELECT id FROM reservations WHERE server_id = ? OR id = ? LIMIT 1`,
+          [targetServerId, res.id]
+        );
+
+        if (existing) {
+          await db.runAsync(
+            `UPDATE reservations
+             SET server_id = ?, status = ?, hours = ?, total_nio = ?, start_time = ?, sync_status = 'SYNCED'
+             WHERE id = ?`,
+            [targetServerId, res.status, res.hours, res.totalNio, res.startTime, existing.id]
+          );
+          continue;
+        }
+
         await db.runAsync(
-          `INSERT OR REPLACE INTO reservations (
+          `INSERT INTO reservations (
             id, server_id, venue_id, venue_name, zone_id, zone_name,
             license_plate, qr_token, start_time, hours, total_nio, status, sync_status
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')`,

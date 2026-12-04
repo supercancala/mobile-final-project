@@ -10,6 +10,7 @@ import { useTabBarClearance } from '../../src/components/FloatingTabBar';
 import { GlassCard } from '../../src/components/GlassCard';
 import { PressableScale } from '../../src/components/PressableScale';
 import { Screen } from '../../src/components/Screen';
+import { VenueImage } from '../../src/components/VenueImage';
 import { VenueMarker } from '../../src/components/VenueMarker';
 import { es } from '../../src/i18n/es';
 import { MIN_TOUCH_TARGET, radius, Theme, useTheme, useThemedStyles } from '../../src/theme';
@@ -198,6 +199,7 @@ export default function MapScreen() {
           <View style={[styles.overlay, placement.bottom]} pointerEvents="box-none">
             <GlassCard borderRadius={26}>
               <View style={styles.summaryTop}>
+                <VenueImage venueId={selectedVenue.id} width={64} height={64} borderRadius={14} />
                 <View style={styles.summaryTitles}>
                   <Text style={styles.summaryName} numberOfLines={2}>
                     {selectedVenue.name}

@@ -1,10 +1,14 @@
+import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge } from '../../src/components/Badge';
 import { Button } from '../../src/components/Button';
+import { Checkbox } from '../../src/components/Checkbox';
 import { GlassCard } from '../../src/components/GlassCard';
 import { GlassInput } from '../../src/components/GlassInput';
+import { VenueImage } from '../../src/components/VenueImage';
+import { PlateDropdown } from '../../src/components/PlateDropdown';
 import { PressableScale } from '../../src/components/PressableScale';
 import { Screen } from '../../src/components/Screen';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
@@ -12,6 +16,7 @@ import { es, formatCordobas, translateMessage } from '../../src/i18n/es';
 import { MIN_TOUCH_TARGET, radius, Theme, useTheme, useThemedStyles } from '../../src/theme';
 import { formatDistance, formatZoneRate } from '../../src/utils/venueDisplay';
 import { useBookingViewModel } from '../../src/viewmodels/useBookingViewModel';
+import { useSavedPlatesViewModel } from '../../src/viewmodels/useSavedPlatesViewModel';
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({
@@ -34,6 +39,9 @@ const createStyles = (theme: Theme) =>
       fontSize: 14,
       textAlign: 'center',
       color: theme.colors.textMuted,
+    },
+    heroBody: {
+      padding: 16,
     },
     venueName: {
       fontSize: 22,
@@ -181,6 +189,9 @@ export default function VenueDetailScreen() {
     confirmBooking,
   } = useBookingViewModel(venueId);
 
+  const { plates, savePlate, removePlate, canSave } = useSavedPlatesViewModel();
+  const [saveForLater, setSaveForLater] = useState(true);
+
   const handleBack = () => {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
@@ -190,6 +201,10 @@ export default function VenueDetailScreen() {
     try {
       const created = await confirmBooking();
       if (!created) return;
+
+      if (saveForLater && canSave(licensePlate)) {
+        await savePlate(licensePlate);
+      }
 
       const savedOffline = state.status === 'OFFLINE';
       Alert.alert(
@@ -243,16 +258,19 @@ export default function VenueDetailScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <GlassCard>
-            <Text style={styles.venueName}>{venue.name}</Text>
-            <Text style={styles.venueAddress}>{venue.address}</Text>
-            <View style={styles.badges}>
-              <Badge label={es.status.category[venue.category]} tone="primary" />
-              <Badge
-                label={formatDistance(venue.distanceKm)}
-                tone="neutral"
-                icon="navigate-outline"
-              />
+          <GlassCard padded={false}>
+            <VenueImage venueId={venue.id} height={180} />
+            <View style={styles.heroBody}>
+              <Text style={styles.venueName}>{venue.name}</Text>
+              <Text style={styles.venueAddress}>{venue.address}</Text>
+              <View style={styles.badges}>
+                <Badge label={es.status.category[venue.category]} tone="primary" />
+                <Badge
+                  label={formatDistance(venue.distanceKm)}
+                  tone="neutral"
+                  icon="navigate-outline"
+                />
+              </View>
             </View>
           </GlassCard>
 
@@ -317,6 +335,14 @@ export default function VenueDetailScreen() {
           </GlassCard>
 
           <Text style={styles.sectionLabel}>{es.venue.plate}</Text>
+          {plates.length > 0 ? (
+            <PlateDropdown
+              plates={plates}
+              selected={licensePlate}
+              onSelect={setLicensePlate}
+              onRemove={removePlate}
+            />
+          ) : null}
           <GlassInput
             icon="car-outline"
             placeholder={es.venue.platePlaceholder}
@@ -326,6 +352,13 @@ export default function VenueDetailScreen() {
             autoCorrect={false}
             accessibilityLabel={es.venue.plate}
           />
+          {canSave(licensePlate) ? (
+            <Checkbox
+              checked={saveForLater}
+              onToggle={() => setSaveForLater((prev) => !prev)}
+              label={es.plates.save}
+            />
+          ) : null}
 
           <Text style={styles.sectionLabel}>{es.venue.summary}</Text>
           <GlassCard>

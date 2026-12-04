@@ -12,6 +12,7 @@ import {
 import { Badge } from './Badge';
 import { GlassCard } from './GlassCard';
 import { PressableScale } from './PressableScale';
+import { VenueImage } from './VenueImage';
 
 interface VenueCardProps {
   venue: ParkingVenue;
@@ -22,6 +23,9 @@ const createStyles = (theme: Theme) =>
   StyleSheet.create({
     wrap: {
       marginBottom: 14,
+    },
+    body: {
+      padding: 16,
     },
     top: {
       flexDirection: 'row',
@@ -78,7 +82,9 @@ function VenueCardBase({ venue, onPress }: VenueCardProps) {
       accessibilityRole="button"
       accessibilityLabel={`${venue.name}. ${getStartingRateLabel(venue)}`}
     >
-      <GlassCard>
+      <GlassCard padded={false}>
+        <VenueImage venueId={venue.id} height={130} />
+        <View style={styles.body}>
         <View style={styles.top}>
           <Text style={styles.name} numberOfLines={2}>
             {venue.name}
@@ -98,6 +104,7 @@ function VenueCardBase({ venue, onPress }: VenueCardProps) {
             tone={spots > 0 ? 'success' : 'danger'}
             icon={spots > 0 ? 'checkmark-circle' : 'close-circle'}
           />
+        </View>
         </View>
       </GlassCard>
     </PressableScale>

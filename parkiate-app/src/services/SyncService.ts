@@ -102,6 +102,43 @@ const syncListeners = new Set<SyncListener>();
 let activeFlushPromise: Promise<FlushSyncResult> | null = null;
 let netInfoInitialized = false;
 
+// The phone can have a network yet still be unable to reach the API (server
+// stopped, stale tunnel URL...). Track that so the UI reports "offline" honestly.
+const PROBE_INTERVAL_MS = 6000;
+let serverReachable = true;
+let probeTimer: ReturnType<typeof setInterval> | null = null;
+
+function isEffectivelyOnline(): boolean {
+  return !forceOfflineState && netInfoConnected && serverReachable;
+}
+
+function stopServerProbe(): void {
+  if (probeTimer) {
+    clearInterval(probeTimer);
+    probeTimer = null;
+  }
+}
+
+function startServerProbe(): void {
+  if (probeTimer || listeners.size === 0) return;
+  probeTimer = setInterval(() => {
+    // A successful (or any HTTP) response flips serverReachable back to true.
+    void fetchWithTimeout(`${getApiBaseUrl()}/health`, { method: 'GET' }).catch(() => {});
+  }, PROBE_INTERVAL_MS);
+}
+
+function setServerReachable(next: boolean): void {
+  if (serverReachable === next) return;
+  serverReachable = next;
+  emitConnectivity();
+  if (next) {
+    stopServerProbe();
+    void SyncService.flushSyncQueue();
+  } else {
+    startServerProbe();
+  }
+}
+
 function mapApiCategory(raw: string): VenueCategory {
   const normalized = raw.toLowerCase();
   if (normalized === 'shopping' || normalized === 'mall') return 'MALL';
@@ -162,7 +199,7 @@ function isNetStateConnected(state: NetInfoState): boolean {
 
 function emitConnectivity(): void {
   const snapshot: ConnectivityStatus = {
-    isOnline: !forceOfflineState && netInfoConnected,
+    isOnline: isEffectivelyOnline(),
     forceOffline: forceOfflineState,
   };
   for (const listener of listeners) {
@@ -179,9 +216,15 @@ function ensureNetInfoBridge(): void {
   netInfoInitialized = true;
 
   NetInfo.addEventListener((state) => {
-    const wasOnline = !forceOfflineState && netInfoConnected;
+    const wasOnline = isEffectivelyOnline();
+    const wasConnected = netInfoConnected;
     netInfoConnected = isNetStateConnected(state);
-    const nowOnline = !forceOfflineState && netInfoConnected;
+    if (netInfoConnected && !wasConnected) {
+      // Network just came back: be optimistic, the next request re-verifies the API.
+      serverReachable = true;
+      stopServerProbe();
+    }
+    const nowOnline = isEffectivelyOnline();
     emitConnectivity();
 
     if (!wasOnline && nowOnline) {
@@ -213,10 +256,19 @@ export async function fetchWithTimeout(
   }
 
   try {
-    return await fetch(url, {
+    const response = await fetch(url, {
       ...options,
       signal: controller.signal,
     });
+    // Any HTTP answer (even 4xx/5xx) proves the server is reachable.
+    setServerReachable(true);
+    return response;
+  } catch (error) {
+    // Ignore aborts caused by the caller leaving the screen; those say nothing about the server.
+    if (!externalSignal?.aborted) {
+      setServerReachable(false);
+    }
+    throw error;
   } finally {
     clearTimeout(timeoutId);
     if (externalSignal) {
@@ -243,7 +295,7 @@ export const SyncService = {
   },
 
   setForceOffline(forceOffline: boolean): void {
-    const wasOnline = !forceOfflineState && netInfoConnected;
+    const wasOnline = isEffectivelyOnline();
     forceOfflineState = forceOffline;
     emitConnectivity();
 
@@ -263,7 +315,7 @@ export const SyncService = {
     try {
       const state = await NetInfo.fetch();
       netInfoConnected = isNetStateConnected(state);
-      return netInfoConnected;
+      return netInfoConnected && serverReachable;
     } catch {
       return false;
     }
@@ -272,12 +324,13 @@ export const SyncService = {
   subscribeConnectivity(listener: ConnectivityListener): () => void {
     ensureNetInfoBridge();
     listeners.add(listener);
+    if (!serverReachable) startServerProbe();
 
     void NetInfo.fetch()
       .then((state) => {
         netInfoConnected = isNetStateConnected(state);
         listener({
-          isOnline: !forceOfflineState && netInfoConnected,
+          isOnline: isEffectivelyOnline(),
           forceOffline: forceOfflineState,
         });
       })
@@ -290,6 +343,7 @@ export const SyncService = {
 
     return () => {
       listeners.delete(listener);
+      if (listeners.size === 0) stopServerProbe();
     };
   },
 
