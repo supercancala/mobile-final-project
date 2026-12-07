@@ -28,6 +28,7 @@ interface ReservationDto {
   status: 'active' | 'cancelled';
   passToken: string;
   idempotencyKey: string | null;
+  startTime: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +38,7 @@ interface CreateReservationBody {
   zoneId?: unknown;
   licensePlate?: unknown;
   hours?: unknown;
+  startTime?: unknown;
 }
 
 function mapReservation(row: JoinedReservationRow): ReservationDto {
@@ -56,6 +58,7 @@ function mapReservation(row: JoinedReservationRow): ReservationDto {
     status: row.status,
     passToken: row.pass_token,
     idempotencyKey: row.idempotency_key,
+    startTime: row.start_time ?? row.created_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -146,6 +149,26 @@ router.post('/', (req: AuthenticatedRequest, res: Response): void => {
     const hoursRaw = typeof body.hours === 'number' ? body.hours : Number(body.hours ?? 1);
     const hours = Number.isInteger(hoursRaw) && hoursRaw >= 1 && hoursRaw <= 24 ? hoursRaw : 0;
 
+    let startTime = new Date().toISOString();
+    if (body.startTime !== undefined && body.startTime !== null) {
+      const parsed = typeof body.startTime === 'string' ? new Date(body.startTime) : null;
+      if (!parsed || Number.isNaN(parsed.getTime())) {
+        res.status(400).json({ error: 'startTime must be a valid ISO date.' });
+        return;
+      }
+      const now = Date.now();
+      // Allow a day of slack back: queued offline bookings may sync later than their chosen time.
+      if (parsed.getTime() < now - 24 * 60 * 60 * 1000) {
+        res.status(400).json({ error: 'startTime is too far in the past.' });
+        return;
+      }
+      if (parsed.getTime() > now + 31 * 24 * 60 * 60 * 1000) {
+        res.status(400).json({ error: 'startTime is too far in the future.' });
+        return;
+      }
+      startTime = parsed.toISOString();
+    }
+
     if (!zoneId) {
       res.status(400).json({ error: 'zoneId is required.' });
       return;
@@ -209,9 +232,9 @@ router.post('/', (req: AuthenticatedRequest, res: Response): void => {
       db.prepare(
         `INSERT INTO reservations (
           id, user_id, venue_id, zone_id, license_plate, hours, total_cost,
-          currency, status, pass_token, idempotency_key, created_at, updated_at
+          currency, status, pass_token, idempotency_key, start_time, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'C$', 'active', ?, ?, ?, ?)`
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'C$', 'active', ?, ?, ?, ?, ?)`
       ).run(
         reservationId,
         userId,
@@ -222,6 +245,7 @@ router.post('/', (req: AuthenticatedRequest, res: Response): void => {
         totalCost,
         passToken,
         idempotencyKey,
+        startTime,
         now,
         now
       );

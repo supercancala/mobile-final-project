@@ -81,6 +81,8 @@ export interface CreateReservationInput {
   zoneName: string;
   licensePlate: string;
   hours: number;
+  /** ISO timestamp of when the stay begins; defaults to now. */
+  startTime?: string;
   hourlyRateNio: number;
   pricingUnit?: 'hourly' | 'flat';
 }

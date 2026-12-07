@@ -61,6 +61,16 @@ interface SyncQueueDbRow {
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+// One SQLite connection cannot run overlapping transactions: concurrent screens (venue refresh,
+// booking, sync) used to interleave and expose half-written state (zones deleted, prices gone).
+// Every transaction and every cache read goes through this FIFO queue.
+let exclusiveQueue: Promise<unknown> = Promise.resolve();
+function runExclusive<T>(task: () => Promise<T>): Promise<T> {
+  const next = exclusiveQueue.then(task, task);
+  exclusiveQueue = next.catch(() => undefined);
+  return next;
+}
+
 async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
@@ -152,6 +162,44 @@ function mapReservationRow(row: ReservationDbRow): Reservation {
   };
 }
 
+async function readCachedVenues(db: SQLite.SQLiteDatabase): Promise<ParkingVenue[]> {
+    const venueRows = await db.getAllAsync<VenueDbRow>(
+      'SELECT id, name, address, category, lat, lng FROM venues'
+    );
+    const zoneRows = await db.getAllAsync<ZoneDbRow>(
+      `SELECT id, venue_id, name, hourly_rate_nio, available_spots,
+              pricing_unit, price_label, is_covered, total_spots
+       FROM parking_zones`
+    );
+  
+    const zonesByVenue = new Map<string, ParkingZone[]>();
+    for (const row of zoneRows) {
+      const list = zonesByVenue.get(row.venue_id) ?? [];
+      list.push({
+        id: row.id,
+        venueId: row.venue_id,
+        name: row.name,
+        hourlyRateNio: row.hourly_rate_nio,
+        availableSpots: row.available_spots,
+        pricingUnit: row.pricing_unit === 'flat' ? 'flat' : 'hourly',
+        priceLabel: row.price_label ?? undefined,
+        isCovered: row.is_covered === 1,
+        totalSpots: row.total_spots ?? undefined,
+      });
+      zonesByVenue.set(row.venue_id, list);
+    }
+  
+    return venueRows.map((v) => ({
+      id: v.id,
+      name: v.name,
+      address: v.address,
+      category: normalizeCategory(v.category),
+      lat: v.lat,
+      lng: v.lng,
+      zones: zonesByVenue.get(v.id) ?? [],
+    }));
+}
+
 export const DatabaseService = {
   async initialize(): Promise<void> {
     await getDatabase();
@@ -159,7 +207,7 @@ export const DatabaseService = {
 
   async cacheVenuesWithZones(venues: ParkingVenue[]): Promise<void> {
     const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
+    await runExclusive(() => db.withTransactionAsync(async () => {
       await db.runAsync('DELETE FROM parking_zones');
       await db.runAsync('DELETE FROM venues');
 
@@ -190,46 +238,12 @@ export const DatabaseService = {
           );
         }
       }
-    });
+    }));
   },
 
   async getCachedVenues(): Promise<ParkingVenue[]> {
     const db = await getDatabase();
-    const venueRows = await db.getAllAsync<VenueDbRow>(
-      'SELECT id, name, address, category, lat, lng FROM venues'
-    );
-    const zoneRows = await db.getAllAsync<ZoneDbRow>(
-      `SELECT id, venue_id, name, hourly_rate_nio, available_spots,
-              pricing_unit, price_label, is_covered, total_spots
-       FROM parking_zones`
-    );
-
-    const zonesByVenue = new Map<string, ParkingZone[]>();
-    for (const row of zoneRows) {
-      const list = zonesByVenue.get(row.venue_id) ?? [];
-      list.push({
-        id: row.id,
-        venueId: row.venue_id,
-        name: row.name,
-        hourlyRateNio: row.hourly_rate_nio,
-        availableSpots: row.available_spots,
-        pricingUnit: row.pricing_unit === 'flat' ? 'flat' : 'hourly',
-        priceLabel: row.price_label ?? undefined,
-        isCovered: row.is_covered === 1,
-        totalSpots: row.total_spots ?? undefined,
-      });
-      zonesByVenue.set(row.venue_id, list);
-    }
-
-    return venueRows.map((v) => ({
-      id: v.id,
-      name: v.name,
-      address: v.address,
-      category: normalizeCategory(v.category),
-      lat: v.lat,
-      lng: v.lng,
-      zones: zonesByVenue.get(v.id) ?? [],
-    }));
+    return runExclusive(() => readCachedVenues(db));
   },
 
   async saveBookingAndEnqueue(
@@ -237,7 +251,7 @@ export const DatabaseService = {
     queueItem: SyncQueueItem
   ): Promise<void> {
     const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
+    await runExclusive(() => db.withTransactionAsync(async () => {
       await db.runAsync(
         `INSERT OR REPLACE INTO reservations (
           id, server_id, venue_id, venue_name, zone_id, zone_name,
@@ -279,7 +293,7 @@ export const DatabaseService = {
           queueItem.createdAt,
         ]
       );
-    });
+    }));
   },
 
   async cancelBookingAndEnqueue(
@@ -288,7 +302,7 @@ export const DatabaseService = {
     queueItem: SyncQueueItem
   ): Promise<void> {
     const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
+    await runExclusive(() => db.withTransactionAsync(async () => {
       await db.runAsync(
         `UPDATE reservations
          SET status = 'CANCELLED', sync_status = 'PENDING'
@@ -318,7 +332,7 @@ export const DatabaseService = {
           queueItem.createdAt,
         ]
       );
-    });
+    }));
   },
 
   async getRawReservations(): Promise<Reservation[]> {
@@ -414,7 +428,7 @@ export const DatabaseService = {
 
   async reconcileSyncedReservations(encryptedServerReservations: Reservation[]): Promise<void> {
     const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
+    await runExclusive(() => db.withTransactionAsync(async () => {
       const pendingRows = await db.getAllAsync<{ id: string; server_id: string | null }>(
         `SELECT id, server_id FROM reservations WHERE sync_status = 'PENDING'`
       );
@@ -467,7 +481,7 @@ export const DatabaseService = {
           ]
         );
       }
-    });
+    }));
   },
 
   async enqueueSyncItem(item: SyncQueueItem): Promise<void> {
@@ -526,9 +540,9 @@ export const DatabaseService = {
 
   async clearUserSessionData(): Promise<void> {
     const db = await getDatabase();
-    await db.withTransactionAsync(async () => {
+    await runExclusive(() => db.withTransactionAsync(async () => {
       await db.runAsync('DELETE FROM sync_queue');
       await db.runAsync('DELETE FROM reservations');
-    });
+    }));
   },
 };

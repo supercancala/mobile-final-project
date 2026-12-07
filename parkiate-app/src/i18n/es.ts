@@ -107,6 +107,13 @@ export const es = {
     flatNote: 'Tarifa única del evento',
     plate: 'Placa del vehículo',
     platePlaceholder: 'Placa del vehículo (ej. M 245-890)',
+    when: 'Fecha y hora de llegada',
+    startsAt: 'Inicio',
+    endsAt: 'Fin',
+    today: 'Hoy',
+    tomorrow: 'Mañana',
+    earlier: '15 minutos antes',
+    later: '15 minutos después',
     summary: 'Resumen de tu reserva',
     zone: 'Zona',
     rate: 'Tarifa',
@@ -235,6 +242,23 @@ export function formatDateTime(iso: string): string {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}, ${hours12}:${minutes} ${suffix}`;
 }
 
+const WEEKDAYS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+export function formatTime(date: Date): string {
+  const hours24 = date.getHours();
+  const suffix = hours24 >= 12 ? 'p. m.' : 'a. m.';
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  return `${hours12}:${String(date.getMinutes()).padStart(2, '0')} ${suffix}`;
+}
+
+export function formatWeekday(date: Date): string {
+  return WEEKDAYS[date.getDay()];
+}
+
+export function formatDayMonth(date: Date): string {
+  return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
+}
+
 export function getGreeting(hour: number): string {
   if (hour < 12) return es.explore.greetingMorning;
   if (hour < 19) return es.explore.greetingAfternoon;
@@ -277,6 +301,7 @@ const EXACT_MESSAGES: Record<string, string> = {
 };
 
 const PATTERN_MESSAGES: [RegExp, string][] = [
+  [/start time/i, 'Elige una hora de llegada que no haya pasado.'],
   [/license plate|nicaraguan plate/i, 'Ingresa un número de placa válido para continuar'],
   [
     /offline login/i,

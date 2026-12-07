@@ -137,6 +137,11 @@ export const ParkingRepository = {
     const idempotencyKey = Crypto.randomUUID();
     const rawQrToken = `PKT-${Crypto.randomUUID()}`;
     const nowIso = new Date().toISOString();
+    const requestedStart = input.startTime ? new Date(input.startTime) : null;
+    const startIso =
+      requestedStart && !Number.isNaN(requestedStart.getTime())
+        ? requestedStart.toISOString()
+        : nowIso;
 
     const [encryptedPlate, encryptedQrToken] = await Promise.all([
       SecurityService.encryptField(cleanPlate),
@@ -152,24 +157,30 @@ export const ParkingRepository = {
       zoneName: input.zoneName,
       licensePlate: encryptedPlate,
       qrToken: encryptedQrToken,
-      startTime: nowIso,
+      startTime: startIso,
       hours,
       totalNio,
       status: 'ACTIVE',
       syncStatus: 'PENDING',
     };
 
-    const queueItem: SyncQueueItem = {
-      id: Crypto.randomUUID(),
-      idempotencyKey,
-      action: 'CREATE_BOOKING',
-      payloadJson: JSON.stringify({
+    // The outbox payload carries the plate, so it is encrypted at rest like every other sensitive field.
+    const encryptedPayload = await SecurityService.encryptField(
+      JSON.stringify({
         localReservationId: localId,
         venueId: input.venueId,
         zoneId: input.zoneId,
         licensePlate: cleanPlate,
         hours,
-      }),
+        startTime: startIso,
+      })
+    );
+
+    const queueItem: SyncQueueItem = {
+      id: Crypto.randomUUID(),
+      idempotencyKey,
+      action: 'CREATE_BOOKING',
+      payloadJson: encryptedPayload,
       retryCount: 0,
       createdAt: nowIso,
     };

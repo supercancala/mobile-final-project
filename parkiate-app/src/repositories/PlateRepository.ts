@@ -4,6 +4,9 @@ import { SecurityService } from '../services/SecurityService';
 const MAX_SAVED_PLATES = 5;
 const PLATE_REGEX = /^[A-Z0-9][A-Z0-9 -]{1,14}[A-Z0-9]$/;
 const memoryFallback = new Map<string, string>();
+const SECURE_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
 
 export function normalizePlate(raw: string): string {
   return raw
@@ -28,7 +31,7 @@ async function getStorageKey(): Promise<string | null> {
 async function readRaw(key: string): Promise<string | null> {
   try {
     if (!(await SecureStore.isAvailableAsync())) return memoryFallback.get(key) ?? null;
-    return await SecureStore.getItemAsync(key);
+    return await SecureStore.getItemAsync(key, SECURE_OPTIONS);
   } catch {
     return memoryFallback.get(key) ?? null;
   }
@@ -40,7 +43,7 @@ async function writeRaw(key: string, value: string): Promise<void> {
       memoryFallback.set(key, value);
       return;
     }
-    await SecureStore.setItemAsync(key, value);
+    await SecureStore.setItemAsync(key, value, SECURE_OPTIONS);
   } catch {
     memoryFallback.set(key, value);
   }

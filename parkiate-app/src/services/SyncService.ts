@@ -1,5 +1,5 @@
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
-import { NativeModules } from 'react-native';
+import { AppState, NativeModules } from 'react-native';
 import {
   ParkingVenue,
   ParkingZone,
@@ -85,6 +85,7 @@ export interface ApiReservationDto {
   status: 'active' | 'cancelled';
   passToken: string;
   idempotencyKey: string | null;
+  startTime?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -101,6 +102,8 @@ const listeners = new Set<ConnectivityListener>();
 const syncListeners = new Set<SyncListener>();
 let activeFlushPromise: Promise<FlushSyncResult> | null = null;
 let netInfoInitialized = false;
+let netInfoUnsubscribe: (() => void) | null = null;
+let appStateSubscription: { remove: () => void } | null = null;
 
 // The phone can have a network yet still be unable to reach the API (server
 // stopped, stale tunnel URL...). Track that so the UI reports "offline" honestly.
@@ -185,7 +188,7 @@ export function mapApiReservationToDomain(dto: ApiReservationDto): Reservation {
     zoneName: dto.zoneName,
     licensePlate: dto.licensePlate,
     qrToken: dto.passToken,
-    startTime: dto.createdAt,
+    startTime: dto.startTime ?? dto.createdAt,
     hours: dto.hours,
     totalNio: dto.totalCost,
     status: mapApiReservationStatus(dto.status),
@@ -215,7 +218,7 @@ function ensureNetInfoBridge(): void {
   if (netInfoInitialized) return;
   netInfoInitialized = true;
 
-  NetInfo.addEventListener((state) => {
+  netInfoUnsubscribe = NetInfo.addEventListener((state) => {
     const wasOnline = isEffectivelyOnline();
     const wasConnected = netInfoConnected;
     netInfoConnected = isNetStateConnected(state);
@@ -231,6 +234,38 @@ function ensureNetInfoBridge(): void {
       void SyncService.flushSyncQueue();
     }
   });
+}
+
+/** Backgrounding: stop polling; foregrounding: re-verify the link and flush the outbox. */
+function startAppStateBridge(): void {
+  if (appStateSubscription) return;
+  appStateSubscription = AppState.addEventListener('change', (next) => {
+    if (next !== 'active') {
+      stopServerProbe();
+      return;
+    }
+    void NetInfo.fetch()
+      .then((state) => {
+        netInfoConnected = isNetStateConnected(state);
+        // Optimistic: the next request re-verifies the API and flips this back if needed.
+        serverReachable = true;
+        emitConnectivity();
+        if (isEffectivelyOnline()) {
+          void SyncService.flushSyncQueue();
+        }
+      })
+      .catch(() => {});
+  });
+}
+
+/** Releases every native subscription once nothing is listening (screen/app teardown). */
+function teardownConnectivityBridges(): void {
+  stopServerProbe();
+  appStateSubscription?.remove();
+  appStateSubscription = null;
+  netInfoUnsubscribe?.();
+  netInfoUnsubscribe = null;
+  netInfoInitialized = false;
 }
 
 export async function fetchWithTimeout(
@@ -283,6 +318,7 @@ interface CreateBookingPayload {
   zoneId: string;
   licensePlate: string;
   hours: number;
+  startTime?: string;
 }
 
 interface CancelBookingPayload {
@@ -323,6 +359,7 @@ export const SyncService = {
 
   subscribeConnectivity(listener: ConnectivityListener): () => void {
     ensureNetInfoBridge();
+    startAppStateBridge();
     listeners.add(listener);
     if (!serverReachable) startServerProbe();
 
@@ -343,14 +380,14 @@ export const SyncService = {
 
     return () => {
       listeners.delete(listener);
-      if (listeners.size === 0) stopServerProbe();
+      if (listeners.size === 0) teardownConnectivityBridges();
     };
   },
 
   async fetchVenuesFromApi(signal?: AbortSignal): Promise<ParkingVenue[]> {
     const res = await fetchWithTimeout(
       `${getApiBaseUrl()}/venues`,
-      { method: 'GET' },
+      { method: 'GET', headers: { 'Cache-Control': 'no-cache' } },
       signal
     );
 
@@ -374,6 +411,7 @@ export const SyncService = {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${jwt}`,
+          'Cache-Control': 'no-cache',
         },
       },
       signal
@@ -406,7 +444,14 @@ export const SyncService = {
           return { syncedCount: 0, remainingCount, skippedOffline: false };
         }
 
-        const queue = await DatabaseService.getSyncQueueFifo();
+        const storedQueue = await DatabaseService.getSyncQueueFifo();
+        // Payloads are stored encrypted; legacy plain-JSON rows pass through unchanged.
+        const queue = await Promise.all(
+          storedQueue.map(async (stored) => ({
+            ...stored,
+            payloadJson: await SecurityService.decryptField(stored.payloadJson),
+          }))
+        );
         let syncedCount = 0;
 
         for (const item of queue) {
@@ -432,6 +477,7 @@ export const SyncService = {
                     zoneId: payload.zoneId,
                     licensePlate: payload.licensePlate,
                     hours: payload.hours,
+                    startTime: payload.startTime,
                   }),
                 }
               );

@@ -141,3 +141,17 @@
 - **(b) Required OS permissions:** None.
 - **(c) Security & privacy footprint:** Reads window inset geometry only. No network, storage, or personal data. First-party Expo-recommended module.
 - **(d) Offline/lifecycle impact:** None offline. Inset listeners are managed by the library's provider and are removed on unmount. No new package is downloaded beyond the version Expo already resolved.
+
+### [DEPENDENCY RFC] `expo`, `react`, `react-native` (Core Framework — retroactive entry)
+- **(a) Package name & purpose:** `expo` (SDK runtime, Metro config, native module host), `react` (UI reconciler), `react-native` (native view layer). Foundation of the cross-platform app generated with `create-expo-app`.
+- **(b) Required OS permissions:** None by themselves. Every permission is declared per feature module (location, secure store, etc.), each with its own RFC above.
+- **(c) Security & privacy footprint:** No telemetry or data collection added by app code. Release builds ship Hermes bytecode (not plain JS) and contain no API secrets; the only configurable value is the public API base URL.
+- **(d) Offline/lifecycle impact:** Hosts the lifecycle model used by the MVVM hooks (mount/unmount cleanup, `AppState`, rotation handled without activity recreation). Fully usable offline once installed.
+- **Note:** logged retroactively during the pre-submission audit; these packages were part of the project scaffold before the RFC protocol file was created.
+
+### [DEPENDENCY RFC] `expo-status-bar` (retroactive entry)
+- **(a) Package name & purpose:** `expo-status-bar` — sets the status-bar icon style (dark icons on the light Parkiate theme).
+- **(b) Required OS permissions:** None.
+- **(c) Security & privacy footprint:** Presentation only; no network, storage, or personal data.
+- **(d) Offline/lifecycle impact:** None; no subscriptions or timers.
+- **Note:** logged retroactively during the pre-submission audit.

@@ -10,6 +10,12 @@ initializeDatabase();
 
 const app = express();
 
+// Live availability must never be answered with a bodiless 304 the client cannot parse.
+app.set('etag', false);
+app.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use(cors());
 app.use(express.json());
 

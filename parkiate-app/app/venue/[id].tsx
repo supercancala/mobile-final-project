@@ -12,9 +12,11 @@ import { PlateDropdown } from '../../src/components/PlateDropdown';
 import { PressableScale } from '../../src/components/PressableScale';
 import { Screen } from '../../src/components/Screen';
 import { ScreenHeader } from '../../src/components/ScreenHeader';
-import { es, formatCordobas, translateMessage } from '../../src/i18n/es';
+import { StartTimePicker } from '../../src/components/StartTimePicker';
+import { es, formatCordobas, formatDateTime, translateMessage } from '../../src/i18n/es';
 import { MIN_TOUCH_TARGET, radius, Theme, useTheme, useThemedStyles } from '../../src/theme';
 import { formatDistance, formatZoneRate } from '../../src/utils/venueDisplay';
+import { validatePassDeepLinkId } from '../../src/utils/deepLinkGuard';
 import { useBookingViewModel } from '../../src/viewmodels/useBookingViewModel';
 import { useSavedPlatesViewModel } from '../../src/viewmodels/useSavedPlatesViewModel';
 
@@ -171,7 +173,8 @@ export default function VenueDetailScreen() {
   const styles = useThemedStyles(createStyles);
   const { colors } = useTheme();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
-  const venueId = typeof params.id === 'string' ? params.id : undefined;
+  // Deep links can carry anything: only allowlisted ids ever reach the repository.
+  const venueId = validatePassDeepLinkId(params.id) ?? undefined;
 
   const {
     state,
@@ -179,6 +182,10 @@ export default function VenueDetailScreen() {
     selectedZoneId,
     setSelectedZoneId,
     hours,
+    startTime,
+    endTime,
+    selectStartDay,
+    shiftStartTime,
     incrementHours,
     decrementHours,
     licensePlate,
@@ -310,6 +317,11 @@ export default function VenueDetailScreen() {
             })}
           </View>
 
+          <Text style={styles.sectionLabel}>{es.venue.when}</Text>
+          <GlassCard>
+            <StartTimePicker value={startTime} onSelectDay={selectStartDay} onShift={shiftStartTime} />
+          </GlassCard>
+
           <Text style={styles.sectionLabel}>{es.venue.duration}</Text>
           <GlassCard>
             <View style={styles.stepperRow}>
@@ -371,6 +383,14 @@ export default function VenueDetailScreen() {
               <Text style={styles.summaryValue}>
                 {selectedZone ? formatZoneRate(selectedZone) : '—'}
               </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>{es.venue.startsAt}</Text>
+              <Text style={styles.summaryValue}>{formatDateTime(startTime.toISOString())}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>{es.venue.endsAt}</Text>
+              <Text style={styles.summaryValue}>{formatDateTime(endTime.toISOString())}</Text>
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>{es.venue.duration}</Text>

@@ -55,6 +55,7 @@ export interface ReservationRow {
   status: 'active' | 'cancelled';
   pass_token: string;
   idempotency_key: string | null;
+  start_time: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -287,6 +288,7 @@ export function initializeDatabase(): void {
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
       pass_token TEXT NOT NULL,
       idempotency_key TEXT UNIQUE,
+      start_time TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -297,6 +299,12 @@ export function initializeDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_parking_zones_venue_id ON parking_zones(venue_id);
     CREATE INDEX IF NOT EXISTS idx_reservations_user_id ON reservations(user_id);
   `);
+
+  // Migration for databases created before reservations had a chosen start time.
+  const reservationColumns = db.prepare('PRAGMA table_info(reservations)').all() as { name: string }[];
+  if (!reservationColumns.some((column) => column.name === 'start_time')) {
+    db.exec('ALTER TABLE reservations ADD COLUMN start_time TEXT');
+  }
 
   const countRow = db
     .prepare('SELECT COUNT(*) AS count FROM venues')

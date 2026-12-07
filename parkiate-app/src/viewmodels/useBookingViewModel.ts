@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ParkingVenue, ParkingZone, Reservation, ScreenState } from '../models';
 import { ParkingRepository } from '../repositories/ParkingRepository';
+import { isStartTimeValid, nextSlot, shiftSlots, withDay } from '../utils/startTime';
 import { SyncService } from '../services/SyncService';
 
 const NICARAGUA_PLATE_REGEX = /^[A-Z0-9][A-Z0-9 -]{1,14}[A-Z0-9]$/;
@@ -13,6 +14,7 @@ export function useBookingViewModel(venueId: string | undefined) {
   });
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [hours, setHours] = useState<number>(2);
+  const [startTime, setStartTime] = useState<Date>(() => nextSlot());
   const [licensePlate, setLicensePlate] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -126,6 +128,21 @@ export function useBookingViewModel(venueId: string | undefined) {
     return selectedZone.hourlyRateNio * hours;
   }, [selectedZone, hours]);
 
+  const endTime = useMemo(
+    () => new Date(startTime.getTime() + hours * 3600 * 1000),
+    [startTime, hours]
+  );
+
+  const selectStartDay = useCallback((day: Date) => {
+    setValidationError(null);
+    setStartTime((prev) => withDay(prev, day));
+  }, []);
+
+  const shiftStartTime = useCallback((slots: number) => {
+    setValidationError(null);
+    setStartTime((prev) => shiftSlots(prev, slots));
+  }, []);
+
   const incrementHours = useCallback(() => {
     setHours((prev) => Math.min(12, prev + 1));
   }, []);
@@ -157,6 +174,11 @@ export function useBookingViewModel(venueId: string | undefined) {
       return null;
     }
 
+    if (!isStartTimeValid(startTime)) {
+      setValidationError('Pick a start time that is not in the past.');
+      return null;
+    }
+
     setValidationError(null);
     setIsSubmitting(true);
 
@@ -168,6 +190,7 @@ export function useBookingViewModel(venueId: string | undefined) {
         zoneName: selectedZone.name,
         licensePlate: normalizedPlate,
         hours,
+        startTime: startTime.toISOString(),
         hourlyRateNio: selectedZone.hourlyRateNio,
         pricingUnit: selectedZone.pricingUnit,
       });
@@ -184,7 +207,7 @@ export function useBookingViewModel(venueId: string | undefined) {
         setIsSubmitting(false);
       }
     }
-  }, [state.data, selectedZone, licensePlate, hours]);
+  }, [state.data, selectedZone, licensePlate, hours, startTime]);
 
   return {
     state,
@@ -192,6 +215,10 @@ export function useBookingViewModel(venueId: string | undefined) {
     selectedZoneId,
     setSelectedZoneId,
     hours,
+    startTime,
+    endTime,
+    selectStartDay,
+    shiftStartTime,
     incrementHours,
     decrementHours,
     licensePlate,
